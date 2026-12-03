@@ -85,7 +85,7 @@ class VirtualBody:
     """A duck in a 2D room. All positions in metres; heading in degrees (0 = east, 90 = north)."""
 
     def __init__(self):
-        self.x, self.y, self.heading = 2.5, 1.4, 90.0
+        self.x, self.y, self.heading = START_POSE
         self.sitting = False
         self.holding = None
         self.things = {k: dict(v) for k, v in START.items()}
@@ -552,8 +552,8 @@ class VirtualBody:
         P = lambda x, y: (int(pad + x * scale), int(pad + (ROOM_H - y) * scale))
         font = cv2.FONT_HERSHEY_SIMPLEX
         cv2.rectangle(img, P(0, ROOM_H), P(ROOM_W, 0), (90, 90, 90), 3)
-        cv2.line(img, P(1.2, ROOM_H), P(2.8, ROOM_H), (235, 190, 120), 6)             # window
-        cv2.line(img, P(ROOM_W, 0.8), P(ROOM_W, 1.8), (60, 120, 170), 6)              # door
+        cv2.line(img, P(WINDOW_X - 0.8, ROOM_H), P(WINDOW_X + 0.8, ROOM_H), (235, 190, 120), 6)   # window
+        cv2.line(img, P(ROOM_W, DOOR_Y - 0.5), P(ROOM_W, DOOR_Y + 0.5), (60, 120, 170), 6)        # door
         for name, (x1, y1, x2, y2, _) in FURNITURE.items():
             cv2.rectangle(img, P(x1, y2), P(x2, y1), (190, 205, 215), -1)
             cv2.putText(img, name, P(x1 + 0.05, (y1 + y2) / 2), font, 0.45, (60, 60, 60), 1, cv2.LINE_AA)
@@ -675,6 +675,24 @@ BATTERY_PER_MIN = 1.6  # % per minute (the real one lasts about an hour)
 # Landmarks: things that don't move. When he sees one he already knows, the difference between where he sees it and
 # where he expected it corrects his own idea of where he is (so his mental map doesn't drift away).
 LANDMARKS = {"sofa": (1.3, 0.9), "table": (3.1, 2.2), "bookshelf": (4.6, 3.2), "door": (ROOM_W, 1.3), "window": (2.0, ROOM_H)}
+START_POSE = (2.5, 1.4, 90.0)          # where he starts, and which way he looks
+SOFA_BACK, WINDOW_X, DOOR_Y = "south", 2.0, 1.3
+# 2026-11-22 (side part): another room (--room NAME, anka/rooms.py) replaces the numbers above - before any body exists
+from settings import ROOM as _ROOM
+if _ROOM != "home":
+    from anka.rooms import ROOMS as _ROOMS
+    _r = _ROOMS[_ROOM]
+    ROOM_W, ROOM_H = _r["size"]
+    FURNITURE = dict(_r["furniture"])
+    SOFA_BACK, WINDOW_X, DOOR_Y = _r["sofa_back"], _r["window_x"], _r["door_y"]
+    WALL_THINGS = {"window": (WINDOW_X, ROOM_H), "door": (ROOM_W, DOOR_Y)}
+    DOOR_IN = (ROOM_W - 0.25, DOOR_Y)
+    SPOTS = dict(_r["spots"])
+    PUT_SPOTS = dict(_r["put_spots"])
+    for _k, _pos in _r["things"].items():
+        START[_k] = dict(START[_k], pos=_pos)
+    LANDMARKS = dict(_r["landmarks"], door=(ROOM_W, DOOR_Y), window=(WINDOW_X, ROOM_H))
+    START_POSE = _r["start"]
 MAP_CELL = 0.05        # his own floor plan: 5 cm squares
 MAP_ORIGIN = (-1.0, -1.0)
 MAP_SIZE = (160, 140)  # 8 × 7 m (more than the room – he doesn't know how big it is)
@@ -1872,6 +1890,50 @@ class RealSensesBody(VirtualBody):
         self.mind_map[name] = {"pos": (self.est_x + d * math.cos(a), self.est_y + d * math.sin(a)),
                                "t": time.time(), "kind": "person", "heard": True}
 
+    def orient(self, name):
+        """ORIENT (2026-11-27, TEST, layer 0b): a reflex the moment someone starts to talk - his head turns toward
+        where the voice came from (heard direction ±15°, as far as the head turns, ±70°). Attention only: legs,
+        where he goes and what he says are not touched. The next body text says it happened (a fact)."""
+        if not HEAR_DIRECTION or name not in self.people or self.fallen:
+            return
+        if not self.lock.acquire(timeout=0.5):   # (his legs are busy right now - no reflex this time)
+            return
+        try:
+            px, py = self.people[name]
+            rel = _wrap(_angle_to(px - self.x, py - self.y) - self.heading + random.gauss(0, 15))
+            before = self.head_yaw
+            self.head_yaw = max(-70.0, min(70.0, rel))
+            self._key()
+            try:
+                seen = name in self.look()[1]
+            except Exception:
+                seen = False
+            self.oriented = {"who": name, "t": time.time(), "yaw": self.head_yaw, "rel": rel, "seen": seen}
+            from anka import attention        # (ATTENTION 2026-11-28: where the voice came from, in his own frame)
+            attention.heard(name, rel, self.est_heading())
+        finally:
+            self.lock.release()
+        print(f"👂 (orienting reflex: his head turned toward {name}'s voice – {abs(self.head_yaw):.0f}° "
+              f"{'left' if self.head_yaw > 0 else 'right'}{', sees them' if seen else ''})")
+        try:
+            from anka.trace import trace
+            trace("orient", who=name, head_before=round(before, 1), head=round(self.head_yaw, 1),
+                  behind=abs(rel) > 70, seen=seen)
+        except Exception:
+            pass
+
+    def orient_words(self):
+        """The fact for his body text: his head turned toward a voice (while it is fresh and his head is still there)."""
+        o = getattr(self, "oriented", None)
+        if not o or time.time() - o["t"] > 60 or abs(self.head_yaw - o["yaw"]) > 1:
+            return None
+        ago = "just now" if time.time() - o["t"] < 10 else f"{int(time.time() - o['t'])} seconds ago"
+        side = "left" if o["yaw"] > 0 else "right"
+        how = (f"about {abs(o['yaw']):.0f}° to your {side}" if abs(o["rel"]) <= 70 else
+               f"as far {side} as it turns – the voice came from {'behind you' if abs(o['rel']) > 110 else 'your ' + side}")
+        return (f"[When {o['who']} started talking ({ago}), your head turned toward the voice ({how}) – "
+                f"{o['who']} is {'in' if o['seen'] else 'not in'} your camera picture now.]")
+
     def _mm_aim(self, name):
         """Which way something is, for turning towards it: for big furniture its nearest remembered part – but when he
         is right next to it (or under the table) its MIDDLE, else the direction swings wildly (2026-11-09: under the
@@ -1981,11 +2043,18 @@ class RealSensesBody(VirtualBody):
         wood = (80, 125, 175)
         legs = [(x, y, x + LEG, y + LEG, 0.0, TABLE_TOP, wood, "table")
                 for x in (x1, x2 - LEG) for y in (y1, y2 - LEG)]
-        return [(0.3, 0.0, 2.3, 0.9, 0.0, 0.45, (70, 80, 160), "sofa"),
-                (0.3, 0.0, 2.3, 0.2, 0.0, 0.85, (60, 70, 145), "sofa"),
+        sx1, sy1, sx2, sy2 = FURNITURE["sofa"][:4]
+        back = {"south": (sx1, sy1, sx2, sy1 + 0.2), "north": (sx1, sy2 - 0.2, sx2, sy2),
+                "west": (sx1, sy1, sx1 + 0.2, sy2), "east": (sx2 - 0.2, sy1, sx2, sy2)}[SOFA_BACK]
+        bx1, by1, bx2, by2 = FURNITURE["bookshelf"][:4]
+        return [(sx1, sy1, sx2, sy2, 0.0, 0.45, (70, 80, 160), "sofa"),
+                (*back, 0.0, 0.85, (60, 70, 145), "sofa"),
                 (x1, y1, x2, y2, TABLE_TOP, TABLE_TOP + 0.05, wood, "table"),
                 *legs,
-                (4.6, 2.4, 5.0, 4.0, 0.0, 1.8, (70, 100, 140), "bookshelf")]
+                (bx1, by1, bx2, by2, 0.0, 1.8, (70, 100, 140), "bookshelf")]
+
+    window_x = property(lambda self: WINDOW_X)    # (2026-11-22: for the camera picture - where the window and door are)
+    door_y = property(lambda self: DOOR_Y)
 
     def sprites(self):
         look = {"ball": ("ball", 0.22, 0.0, 0.22, (40, 40, 215), "thing"),
@@ -2093,6 +2162,13 @@ class RealSensesBody(VirtualBody):
                  "[The attached picture: your camera right now (a simple drawing)"
                  + (" – sideways, because you are lying down" if self.fallen else "") + ".]",
                  f"[Depth sensor (closest thing): {depth_words(*self.depth())}]"]
+        oriented = self.orient_words()   # ORIENT (2026-11-27, TEST): his head turned toward a voice
+        if oriented:
+            lines.append(oriented)
+        from anka import attention        # ATTENTION (2026-11-28): where he last heard each voice, seen from where he faces now
+        voices = attention.voice_words(self.est_heading())
+        if voices:
+            lines.append(voices)
         under = self.under_what()
         if under:   # 2026-11-09: he didn't know he stood under the table, and expected to SEE it when he turned
             lines.append(f"[You are standing UNDER the {under}: its top is right above your head, and its legs are "
@@ -2982,6 +3058,9 @@ class _ShownWorld:
     def room_size(self):
         return ROOM_W, ROOM_H
 
+    window_x = property(lambda self: WINDOW_X)
+    door_y = property(lambda self: DOOR_Y)
+
     def solid_boxes(self):
         return self.b.solid_boxes()
 
@@ -3034,6 +3113,8 @@ def run_act(text):
         done.append(result)
         log.append({"step": step, "result": result, "ok": bool(ok)})
         print(f"🦶 ({NAME}: {step} → {result})")
+        if getattr(body, "_stopped_by_voice", None):
+            break     # (ATTENTION 2026-11-28: someone started talking and his legs stopped - the rest of the chain waits; he decides)
         if not ok:
             # (2026-11-21 CHAIN_ON: a step that failed without the body doing anything doesn't stop the rest)
             if CHAIN_ON and getattr(body, "did_nothing", False) and i < len(steps) - 1:
@@ -3052,6 +3133,10 @@ def run_act(text):
         if any(re.search(r"(?i)\b(walk|step|turn|explore|kick|pick up|put down|drop|get up|go|come|move|waddle|run|tap)\b", x["step"])
                and not re.match(r"(?i)\s*(look|turn your head|tilt)", x["step"]) for x in log):
             state["last_travel"] = time.time()
+        if any("put down" in str(x.get("result", "")) and "right by" in str(x.get("result", "")) for x in log):
+            state["delivered_at"] = time.time()   # (2026-11-22: for the honest guard - "Here is your sock" right after is true)
+            _to = re.search(r"right by (\w+)", " ".join(str(x.get("result", "")) for x in log))
+            state["delivered_to"] = _to.group(1) if _to else None   # (2026-11-23: the sim person can react - SIM_REACT)
         state["caption"] = done[-1]
         if body.bumped:
             state["events"].append(f"You bumped into {body.bumped} while walking.")

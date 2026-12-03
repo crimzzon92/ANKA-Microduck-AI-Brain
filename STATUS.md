@@ -1,6 +1,6 @@
 # Status – what works, how well, and what's next
 
-*Last updated: 21 November 2026 (v0.4.0).*
+*Last updated: 3 December 2026 (v0.5.0).*
 
 Everything below was measured in simulation: the 2D room and Pollen's MuJoCo simulator. **Nothing has run on a real
 Microduck yet**, so treat every number as "works in the simulator". Most comparisons are 3 runs against 3 runs, so a
@@ -20,7 +20,13 @@ This page is the current state. The history, including the experiments that fail
 
 | Feature | How well (measured) |
 |---|---|
-| **Thinks on his own** (thought → feeling → act → speak, every 4–16 s) | Stable through all runs. Since 2026-11-15 the day brain is `gemini-3.5-flash-lite`: about $0.12 for a 17-minute 3D day (was about $0.17 with `gemini-3-flash-preview`), with answers in 1–1.5 s. His spoken lines are a bit shorter and plainer. |
+| **Thinks on his own** (thought → feeling → act → speak, every 4–25 s) | Stable through all runs. The day brain is `gemini-3-flash-preview` again since 2026-11-22: the cheaper `gemini-3.5-flash-lite` made him plainer (a quarter as many lines of his own, playfulness about 0.4 against 0.8). A thought takes about 3–5 s; a sock day costs about $0.07–0.12, a day alone $0.16–0.22. |
+| **His own personality** (2026-11-24/25) | Every text he reads was checked against written rules: *our text gives neutral facts; his own text is his.* Example lines show only the form, a new life starts with an empty self-image, and "curious, playful" is gone from his description. Our example line ended up in his self-image on 0 of 8 days (was 8 of 8). Three new lives on 3 December each became their own character: *"tiny next to the big guitar"*, a keep-away game with the sock, *"a fierce predator hunting feet"*. |
+| **How the world works** (2026-11-23/26) | A few plain facts in what he knows (*"Talking out loud is mostly for others to hear"*, *"Being alone is not the same as being lonely"*). Alone he talks to an absent Alex 2 times instead of 10, and his loneliness peaks at 0.63 instead of 0.94. How much he talks to himself hangs on single words in these facts (see the journal). |
+| **One mechanism for all feelings** (2026-11-27) | Nothing grows by itself any more: he sets each of his seven feelings, and all fade back to a calm level at the same speed. Same behaviour and self-image as before, with simpler rules. `--old-feelings` gives the old drifts. |
+| **How the day felt, in his own words** (2026-11-27) | At night he writes how the whole day felt; the next days show his words (*"Quiet and a bit lonely without Alex, but safe with my blue sock by the guitar."*) instead of our labels. `--our-mood-words`. |
+| **Attention** (2026-11-27 – 12-01) | When someone starts to talk, his head turns toward the voice, a walk or turn stops, and he hears while his body carries out a promise. Where voices came from is kept in his own sense of direction, and he can "turn to Alex". In 3D his legs stopped 4 times per run (was 0.5) and he went on with his errand himself every time. On by default for now (`--no-orient`); tested on 2 runs per side in 3D and on 2D lives. |
+| **Honest claims** (2026-11-22) | Words like *"here you go"* are checked against what his body really holds, and a repeated line becomes a quiet moment. 14 % fewer questions, 12 % lower cost. `--no-lean`. |
 | **Speaking is optional** (most thoughts stay in his head) | Alone, he says about 60 % fewer things out loud (2–9 lines in 5 min instead of 14–17). With people around he is as chatty as before. |
 | **Feelings that fade slowly** ("after-feelings") | 2 minutes after an apology his nervousness was 0.70, against 0.09 without the feature (no overlap between runs). His thoughts stay careful ("Alex is nice again, but I'm still shaky"). His actions changed only a little: he was a bit quieter and kept more distance. |
 | **Do the feelings change what he does?** | When he is alone and nothing happens, **yes**. With loneliness held high he walked 11–16 m and explored once. With it held low he walked 19–27 m and explored 3 times (no overlap). When something happens (a shout), the event itself decides his first reaction, not the feeling numbers. |
@@ -71,6 +77,8 @@ This page is the current state. The history, including the experiments that fail
 - **Pollen's 13 emotions** (sad, laugh, yes, no, excited …), a peck (bending down), and 7 duck sounds: all of them are his own choice, as actions.
 - **His real voice in the simulator,** with a mute button in the room window.
 - **One window for the 3D simulator** (2026-11-12): the room, his floor plan, his camera and the log together, as big as your screen allows (also on Retina screens). It runs as its own program, so it doesn't slow his thinking down. Sound starts muted; click the button or press M to hear him.
+- **Turns that stop where he meant** (2026-12-03): he learns how far his legs carry on after "stop", for each side, and makes one correcting move after a miss. Average error 15° → 4°, 28 of 28 test turns within the body's own limit (`tools/Anka 3D - turnbench.command`, no cloud brain); in real 3D use 37 of 39 turns within the limit, against 22 of 45. `--no-turn-fit`, `--no-turn-correct`.
+- **Knowing he has arrived** (2026-12-01): tall things (the door, the bookshelf) count as seen when any part of them is in the picture, so he is no longer told "you are NOT at the door" when he is standing at it (1 false "not at" against 4; map error 5 against 12 cm). If he arrives with the thing beside him, he turns toward it. `--no-tall-seen`, `--no-face-on-arrival`.
 - **The kick works sometimes:** he walks up to the ball, takes the last few centimetres without seeing it (the camera can't see that close) and kicks. After five rounds of fixes (2026-11-16/18) he lines up in 5 of 28 tries (was 1 of 55), and is told where the ball really is instead of "you can't see it".
 - **The real duck's camera** (2026-11-18): the simulator now uses the retail Microduck's camera (GC2093, about 86° × 55°, upright), taken from Pollen's own code. `ANKA_CAMERA=prototype` gives the old one.
 - **The window** fills 80 % of your screen, with his camera, the facts he gets and the depth sensor side by side.
@@ -81,6 +89,7 @@ This page is the current state. The history, including the experiments that fail
 ![The brain view in demo mode: Vision, Goals and Movement light up](docs/images/brain_view.png)
 
 ### Using him
+- **Tidy test logs** (2026-12-03): the newest log of each kind is in `test_logs/latest/`; `tools/tidy_test_logs.py` sorts older ones into `test_logs/archive/<date>/`. The menu shows only the main tests (baseline, quick, nowlife); the single experiments are in `tools/one-off/`.
 - **A self-test** (`tools/selftest.py`, or `tools/Anka selftest.command`): 12 checks in a few seconds, without the cloud brain and without touching his memory – every file compiles, the parts load, the 2D body walks, taps and kicks, working memory holds and lets go, and more. The working-memory suite runs it first and stops if anything fails.
 - **A start menu** (`Anka menu (mac).command`, `Anka menu (linux).sh`, `Anka menu (win).bat`, all starting `app/anka_menu.py`; built 2026-11-11). The main folder only has these three and the text files; everything else is in `app` (2026-11-13). The menu clears the screen between steps.: starts every mode, checks what is installed and offers to fix it (environment, packages, Ollama and its memory model, his voice, the Gemini key), and finds and tests a real Microduck on your wifi. Tested on macOS; Linux and Windows untested.
 
@@ -89,18 +98,21 @@ This page is the current state. The history, including the experiments that fail
 ## 🔧 Should be fixed
 
 - **The kick lines up only about 1 time in 5.** The most common failure now: after turning, he looks down and misses the ball. Left for later, and to be re-tested with the new wider camera.
-- **Alone, he still misses Alex a lot.** About 40 % of his thoughts on a day alone are about Alex. It no longer stops him, but nothing else pulls him yet. This grew from his own nights (he wrote "I feel lonely when Alex goes out" himself) – the kind of personality from experience the project is after, just too strong for now.
+- **He doesn't notice his own small slips.** After Alex has been away he sometimes says *"I stayed right here the whole time"* when he moved. The most important honesty problem left.
+- **He repeats himself when alone for long.** On long stretches alone the same kinds of thoughts come back. Next to look at: thinking pace that follows how much is new, and longer goals of his own.
+- **Boredom almost never rises** since all feelings work the same way (he doesn't raise it himself). Watched in longer lives.
+- **Missing Alex** is calmer now (2 lines to an absent Alex instead of 10, loneliness peaks at 0.63 instead of 0.94), and it is his own: it grew from his nights.
 - **No beak motor in the simulated duck,** so in 3D he can peck but not carry anything. The real duck has one.
 - **He talks a lot when people are around:** about 16–19 lines of his own in 5–6 minutes. A lesson about it exists, he is reminded of it, and it barely changes his behaviour.
 - **He chooses a lot of duck sounds** (30–40 in 17 minutes). Telling him the count worked for picture memories; it may be needed here too.
 - **`BODY` words are read with word lists.** The vocabulary is limited ("tail wagging" means nothing to a body without a tail). When he sits, only the head can show his feelings.
-- **The slow base mood is undecided.** Each night his day's happiness moves a slow base mood, and his resting happiness follows it (on by default, `--no-base-mood`). Three days alone pulled it down every night (0.50 → about 0.35), and he walked a little less with it (12.9 against 18.7 m a day), but two identical groups differed by as much, so it is not proven either way. The test with mixed days still has to be re-run.
+- **The slow base mood as a number is undecided.** The base mood is now also given to him as words (how his last days felt, in his own words), which is what we keep. The number version (`--no-base-mood`) helped nothing measurable and may be removed.
 - **A failed step in a chain** that did nothing ("turn to the sock" when he doesn't know where it is) no longer stops the rest of the chain (`--no-chain-on`). It is built and checked offline but never happened in a test, so it is unmeasured.
 - **The scorer misses a few things:** a sock delivery is sometimes counted as a ball delivery, and one delivery was missing from a thought trace.
 - **The reserve brain** (Qwen3.5-4B, 3-bit, local) is too weak to run all of Anka. When the network drops, his behaviour gets odd, so those stretches are left out of the scores.
-- **Small local layers didn't help yet.** A small local model (`gemma3:1b`) writing his wishes (`URGE_MODE`) or memory search words (`--assoc`) gave generic, repeated words. Both are off by default; the code is kept for a better small model.
 - **The code has grown fast.** `anka/body.py` (the 2D body) is 170 KB. The 2D and 3D bodies share ideas but not code. There are many small test scripts, and `settings.py` is long.
-- **Small samples:** most experiments are 3 runs against 3 runs.
+- **Small samples:** most experiments are 3 runs against 3 runs. Even a feature that never fired showed a playfulness difference of 0.47 against 0.60 once, so differences that size are noise.
+- **He can answer *none*** (stay silent) but has never chosen it.
 - **Only tested on macOS.** Sound now has a Linux and a Windows path (`anka/sound.py`), and the rest is plain Python, but nobody has run Anka on Linux or Windows yet.
 
 ## 📋 Next
@@ -111,7 +123,7 @@ The work goes on in the simulator until the real duck arrives, and this reposito
 1. **More of what a mind has built in:** reflexes, a base mood, memories of pain, habits and a stable self – one at a time, measured.
 2. **Memories as whole episodes,** not single lines.
 3. **The kick again,** with the new wider camera.
-4. **Self-paced thinking:** he chooses when his next thought comes (soon / in a while / when something happens), instead of a fixed timer.
+4. **Self-paced thinking:** he chooses when his next thought comes, and thinks faster when much is new and slower when nothing is – against repeating himself when alone. Later: continuous thinking in layers on his own server.
 5. **Goals with reasons:** why he wants something, and checking that later.
 6. **Richer body language:** a better reading of his `BODY` words, more use of Pollen's emotions, and fewer but better-chosen sounds.
 7. **A better transfer test:** does experience beat common sense in a new situation?
@@ -119,8 +131,8 @@ The work goes on in the simulator until the real duck arrives, and this reposito
 9. **Flowing conversation** with a live voice model, where he can be interrupted.
 10. **A local brain:** test Qwen3.8 27B (dense) more – two runs so far look promising – then run it locally on a bigger
     computer, and maybe fine-tune it on Anka's own best runs.
-11. **The reply prompt in sections** (the thought prompt already is), and a shorter system text.
-12. **The base mood with mixed days** (a day with Alex, then a day alone): the first try had a bug, so it must be re-run.
+11. **Honesty about his own slips:** let him notice when what he says doesn't match what his body did.
+12. **Attention, more tests:** multi-day lives and days alone with it on (it is on by default for now).
 
 **When the real duck arrives** (expected around March 2027):
 - Run `ankasim/simbody.py` against the real robot: the same JSON-RPC calls, a real camera, a real depth sensor.

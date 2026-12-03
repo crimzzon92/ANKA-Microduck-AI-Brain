@@ -15,7 +15,7 @@ if "--brain" in sys.argv[:-1]:   # try another brain without editing:  python ru
 # it takes over by itself if there is no key, no internet, or the cloud says no.
 # Put your key (from aistudio.google.com) in a file called cloud_key.txt next to run_anka.py,
 # or set GEMINI_API_KEY. NOTE: the camera pictures and what you say are then sent to Google.
-CLOUD_BRAIN = "gemini-3.5-flash-lite"   # 2026-11-15 test (same price class as gemini-3-flash-preview, which is deprecated; 3.6 was dearer and doubles 2027-01-01; gemini-2.5-flash answered 404). (was gemini-3.5-flash-lite) or "gemini-3.8-flash" (smarter, costs more). "" = never use the cloud
+CLOUD_BRAIN = "gemini-3-flash-preview"   # 2026-11-22 22:00 (the author): BACK to 3-flash-preview - suite personality: 4x own lines, playfulness ~.8 vs ~.4 with flash-lite (slower ~2.5x, +35-70 % cost, marked deprecated; flash-lite = CLOUD_FALLBACK). Before: 2026-11-15 test (same price class as gemini-3-flash-preview, which is deprecated; 3.6 was dearer and doubles 2027-01-01; gemini-2.5-flash answered 404). (was gemini-3.5-flash-lite) or "gemini-3.8-flash" (smarter, costs more). "" = never use the cloud
 CLOUD_API = "google"   # "google" = Google's own Gemini API (knows picture sharpness and shows caching)
                        # "openai" = the OpenAI-compatible way in (CLOUD_URL – any OpenAI-style API works)
 CLOUD_GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
@@ -42,7 +42,7 @@ CLOUD_RETRY_AFTER = 60      # seconds to wait before trying the cloud again afte
 # GOOGLE IS BUSY (2026-11-16): an answer 429/503 means Google has no room for this model right now (it happened for
 # ~20 min with flash-lite while the own limits were used < 1 %). Then another cloud model takes over for a while -
 # the reserve brain on the Mac can't run all of Anka - and if that one is busy too, the cloud is tried again soon.
-CLOUD_FALLBACK = "gemini-3-flash-preview"   # "" = no other cloud model
+CLOUD_FALLBACK = "gemini-3.5-flash-lite"   # (2026-11-22: was gemini-3-flash-preview, now the day brain) "" = no other cloud model
 CLOUD_BUSY_SWITCH = 300     # seconds the other cloud model answers before the normal one is tried again
 CLOUD_BUSY_RETRY = 15       # seconds to wait (with the reserve brain) when both cloud models are busy
 if "--cloud" in sys.argv[:-1]:   # python run_anka.py --cloud gemini-3.8-flash
@@ -61,24 +61,19 @@ def _cloud_key():
 
 
 MUJOCO = "--simulate" in sys.argv and "--mujoco" in sys.argv   # the Microduck in Pollen's MuJoCo simulator (python run_anka.py --simulate --mujoco)
-BODY_CLOUD_BRAIN = "gemini-3.5-flash-lite"   # (2026-11-15 test; was gemini-3-flash-preview, before that gemini-3.8-flash) the body test with real senses uses a smarter cloud brain (better at space
+BODY_CLOUD_BRAIN = "gemini-3-flash-preview"   # 2026-11-22 22:00 back to preview (see CLOUD_BRAIN). Before: (2026-11-15 test; was gemini-3-flash-preview, before that gemini-3.8-flash) the body test with real senses uses a smarter cloud brain (better at space
                                         # and pictures, costs more). "" = use CLOUD_BRAIN as usual
 if BODY_CLOUD_BRAIN and CLOUD_BRAIN and "--simulate" in sys.argv and ("--body" in sys.argv or MUJOCO) \
         and "--easy" not in sys.argv and "--cloud" not in sys.argv:
     CLOUD_BRAIN = BODY_CLOUD_BRAIN
 CLOUD_KEY = _cloud_key() if CLOUD_BRAIN else ""
-# OPENROUTER TEST (2026-11-20): --openrouter runs ALL of Anka (day, wise and night brain) on a model at
+# OPENROUTER TEST (2026-11-20, the author): --openrouter runs ALL of Anka (day, wise and night brain) on a model at
 # openrouter.ai instead of Gemini - to see if a free model can do the whole job. Key: app/openrouter.key (never on
 # GitHub - *.key is ignored) or the env OPENROUTER_API_KEY. Free models (":free") allow 20 requests a minute and 50 a day
 # (1,000 a day once $10 of credits have ever been bought); a test day uses 50-150 requests.
-OPENROUTER = "--openrouter" in sys.argv or "--qwen27b" in sys.argv or "--gemma27b" in sys.argv or "--gemma4" in sys.argv
-OPENROUTER_MODELS = {"nemotron": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",   # 30B MoE (3B active), pictures
-                     "qwen27b": "qwen/qwen3.8-27b",           # 27B DENSE, PAID ($0.40 / $3.00 per 1M) - 2026-11-20: free version gone
-                     "gemma27b": "google/gemma-3-27b-it:free",  # 27B DENSE (2026-11-20: also paid only now)
-                     "gemma4": "google/gemma-4-31b-it:free"}    # 31B DENSE, pictures, thinking on/off, Apache 2.0 open
-                                                                # weights (Hugging Face / Ollama; needs ~24 GB to run locally)
-OPENROUTER_MODEL = OPENROUTER_MODELS["qwen27b" if "--qwen27b" in sys.argv else "gemma27b" if "--gemma27b" in sys.argv
-                                     else "gemma4" if "--gemma4" in sys.argv else "nemotron"]
+# (2026-11-23 cleanup: Nemotron / Gemma 3 / Gemma 4 options removed - tested 11-20, Gemini stays; only Qwen3.8 27B kept)
+OPENROUTER = "--qwen27b" in sys.argv
+OPENROUTER_MODEL = "qwen/qwen3.8-27b"           # 27B DENSE, PAID ($0.40 / $3.00 per 1M)
 if OPENROUTER:
     def _or_key():
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openrouter.key")
@@ -88,13 +83,6 @@ if OPENROUTER:
     CLOUD_FALLBACK = ""                     # no Gemini at all in this test
     CLOUD_TIMEOUT = 40                      # (a free, thinking model can be slower to start)
     CLOUD_KEY = _or_key()
-# GEMMA 4 VIA GOOGLE (2026-11-20): --gemma4-google runs ALL of Anka on Google's open Gemma 4 31B (dense, pictures,
-# Apache 2.0 weights) through the SAME Google key and API as Gemini - no OpenRouter queue or 50-a-day limit. Listed as
-# free on the Gemini API (with the free tier's own rate limits).
-if "--gemma4-google" in sys.argv:
-    CLOUD_BRAIN = BODY_CLOUD_BRAIN = NIGHT_CLOUD_BRAIN = "gemma-4-31b-it"
-    CLOUD_FALLBACK = ""
-    CLOUD_TIMEOUT = 40
 BRAIN_NAME = CLOUD_BRAIN if CLOUD_KEY else BRAIN   # (shown in logs)
 
 BODY = ("--simulate" in sys.argv and "--body" in sys.argv) or MUJOCO   # the virtual 2D body (python run_anka.py --simulate --body)
@@ -228,6 +216,18 @@ DRIFT = {
     "boredom": 0.20,
     "loneliness": 0.15,
 }
+NO_CURIOSITY_DRIFT = "--curiosity-drift" not in sys.argv   # DEFAULT ON since 2026-11-27 10:40 (--curiosity-drift = old drift; --no-curiosity-drift does nothing now). (2026-11-27, TEST, bias 6 Instinkter) curiosity no longer grows by itself - only his own
+                               # FEEL changes it. (It sat at ~0.9 in every alone run: a built-in "curious" trait, the same thing NO_TRAITS took out of the text.)
+if NO_CURIOSITY_DRIFT:
+    DRIFT = {k: v for k, v in DRIFT.items() if k != "curiosity"}
+NO_LONELY_DRIFT = "--lonely-drift" not in sys.argv   # DEFAULT ON since 2026-11-27 11:50 (--lonely-drift = old drift; --no-lonely-drift does nothing now). (2026-11-27, TEST, bias 6 Instinkter) loneliness no longer grows by itself (+0.15/min when alone) -
+                               # only his own FEEL changes it (still capped by MINUTE_CAP). If he gets lonely anyway, all feelings can share one mechanism.
+if NO_LONELY_DRIFT:
+    DRIFT = {k: v for k, v in DRIFT.items() if k != "loneliness"}
+ONE_MECHANISM = "--old-feelings" not in sys.argv   # DEFAULT ON since 2026-11-27 15:35 (--old-feelings = old drift/resting; --one-mechanism does nothing now). (2026-11-27, TEST, bias 6, the author: "the same mechanism for all feelings") all seven feelings work
+                               # the same way: he sets them himself (FEEL), nothing grows by itself (boredom drift goes too), and every feeling slowly
+                               # fades back to its calm start level at the SAME speed (ONE_FADE of the way back per minute). Applied after RESTING below.
+ONE_FADE = 0.08
 # Emotions: how Anka feels (0 = not at all, 1 = very). The brain sets them; by themselves they slowly
 # return to a resting level: (resting level, how much of the way back per minute)
 RESTING = {
@@ -236,6 +236,10 @@ RESTING = {
     "nervousness": (0.1, 0.15),  # calms down fairly fast
     "playfulness": (0.4, 0.08),
 }
+if ONE_MECHANISM:   # (calm levels = the start feelings in anka/feelings.py)
+    DRIFT = {}
+    RESTING = {k: (rest, ONE_FADE) for k, rest in {"curiosity": 0.5, "boredom": 0.0, "loneliness": 0.3, "happiness": 0.5,
+                                                    "affection": 0.4, "nervousness": 0.1, "playfulness": 0.4}.items()}
 FEELING_STEP = 30           # seconds: the needs grow (and are shown) this often
 SHOW_FEELINGS = True
 FEELING_SPEED = 1.0         # 1 = normal. E.g. 5 for testing – the needs then grow 5 times faster
@@ -245,19 +249,6 @@ STRONG = 0.7                # a need this strong is described to the brain as HI
 # only fade back towards normal at this pace (half the way every ECHO_HALF_LIFE seconds). He is told it is still
 # there and where it came from. What he does about it is his own choice. False = as before (feelings snap back).
 FEELING_ECHO = "--no-echo" not in sys.argv   # (--no-echo = switch it off for one run, to compare)
-# HIS INNER URGE (2026-11-15): what his feelings make him WANT, told to the thinking brain as a fact (never an order).
-#   "local" = the FEELING LAYER: a small model on this Mac that only sees his feelings, never the room (anka/urge_layer.py)
-#   "same"  = the thinking brain writes an URGE line first in the same answer (it sees the room too - the room took over)
-#   "off"   = no urge.   For one run: --urge local / --urge same / --urge off  (--no-urge = off)
-URGE_MODE = "off"     # (2026-11-15 evening: the local layer gave generic, repeated wishes - off until improved)
-if "--urge" in sys.argv[:-1]:
-    URGE_MODE = sys.argv[sys.argv.index("--urge") + 1]
-if "--no-urge" in sys.argv:
-    URGE_MODE = "off"
-URGE_MODEL = "gemma3:1b"    # chosen in test A0 (tools/urge_models_test.py): 0.9 GB, 0.3 s, steady and sensible
-URGE_EVERY = 20             # seconds between two wishes (and at once when a feeling jumps by URGE_JUMP)
-URGE_JUMP = 0.2
-INNER_URGE = URGE_MODE == "same"   # (the URGE line in the thought itself)
 ECHO_MIN_JUMP = 0.3         # a jump this big (0-1) in one go leaves an after-feeling
 ECHO_HALF_LIFE = {"nervousness": 120, "happiness": 60, "playfulness": 90}   # seconds (affection fades slowly anyway;
 #   happiness shorter: after a sorry he may be glad again fairly soon – while the fear still lingers)
@@ -324,7 +315,7 @@ RESTLESS_FULL = 180            # seconds more until it is as strong as it gets
 RESTLESS_WALK_ONLY = "--restless-any-move" not in sys.argv   # 2026-11-18: only REAL moving (walk, explore, kick, carry,
                                # tap ...) counts as being active - before, a small turn of the head reset it, so it hardly
                                # ever fired (0-11 % of thoughts). --restless-any-move = the old way.
-# 2026-11-18: THREE things against standing still - each with its own switch
+# 2026-11-18 (the author): THREE things against standing still - each with its own switch
 TAP_SKILL = "--no-tap" not in sys.argv     # (1) the 2D body can TAP a thing with its beak ("tap the guitar") and hears
                                # what happens - the real Microduck can peck too. Found: his longest still stretches (up to
                                # 274 s) were at the guitar, wanting to touch the strings with no move for it.
@@ -369,6 +360,11 @@ FIND_TIP = "--no-find-tip" not in sys.argv
 # (Run 0800 of suite findtip: the failed "turn to" stopped the look-first "walk to".) Steps that failed after the body
 # moved (bump, stopped, fell ...) still stop the chain. Off: --no-chain-on (condition "nochainon").
 CHAIN_ON = "--no-chain-on" not in sys.argv
+# 2026-11-21: the REPLY prompt (when the human talks to him) in sections like the thought prompt: YOUR MIND /
+# PEOPLE AND YOUR MEMORIES / RIGHT NOW / WHAT THE HUMAN JUST SAID / YOUR ANSWER. The same facts as before, only in a
+# clear order - the answer form now comes LAST, after the human's words (it was in the middle, before the memories and
+# the scene). Off: --no-reply-sections (condition "noreplysections").
+REPLY_SECTIONS = "--no-reply-sections" not in sys.argv
 WORKING_MEMORY = "--no-working-memory" not in sys.argv   # 2026-11-19 (the author: "two layers of memory"): a short list of
                                # what is going on right now - what someone asked of him, what he promised - in view in every
                                # thought and answer until he lets it go, with what his body has done since beside it
@@ -381,18 +377,108 @@ BASE_MOOD = "--no-base-mood" not in sys.argv   # (2b) a SLOW base mood: each nig
                                # it, hard days lower it - over days, not minutes. It changes how he FEELS, not what he does.
 BASE_MOOD_NIGHT = 0.25         # how much one day moves the base mood
 BASE_MOOD_PULL = 0.6           # how far the resting happiness follows the base mood (0.5 + 0.6 * (base - 0.5))
+MOOD_TEXT = "--no-mood-text" not in sys.argv   # DEFAULT ON since 2026-11-24 21:10 (--no-mood-text = the old number). (2026-11-23, TEST) base mood as WORDS instead of a number: each night the day's
+                               # average happiness + loneliness is kept (last 5 days), and he reads "how your last days felt"
+                               # in words in his system text - the LLM decides what it means for him. With it ON the number
+                               # (resting happiness following the base mood) is NOT used - resting stays 0.5.
+MOOD_OWN_WORDS = "--our-mood-words" not in sys.argv   # DEFAULT ON since 2026-11-27 19:10 (--our-mood-words = our labels; --mood-own-words does nothing now). (2026-11-27, TEST, the author) the night asks him how the day felt, in his OWN words (DAY_FELT),
+ORIENT = "--no-orient" not in sys.argv   # DEFAULT ON since 2026-12-01 09:50 - FOR NOW, COME BACK TO IT LATER (the author; only 2 runs per arm in 3D, not tested on 2D life days / alone days). --no-orient = whole ATTENTION part off; --orient does nothing now. (2026-11-27, TEST, layer 0b orienting reflex, the author: yes) the moment someone starts to talk,
+#   his head turns toward where the voice came from (heard direction, as far as the head turns). Attention only - never
+#   where he goes or what he says; no "pre-thought" text. The next body text says it happened. Sim: body.orient().
+#   2026-11-28 (the author: "its own part of his behaviour"): ORIENT now switches on the whole ATTENTION part (anka/attention.py):
+#   the reflex + where he last heard each voice (in his own frame, a fact line) + "turn to Alex" in 3D + his feet sometimes
+#   turning toward a voice (3D living body) + listening while a reply's ACT runs (LISTEN_WHILE_ACTING).
+TALL_SEEN = "--no-tall-seen" not in sys.argv   # DEFAULT ON since 2026-12-01 11:15 (the author: yes; --no-tall-seen = the old single point; --tall-seen does nothing now). (2026-12-01, TEST, SIM ONLY - the 3D pretend detector, ankasim/pretend.py; the author: yes) a tall thing (door, window,
+#   bookshelf, sofa, table, guitar) counts as seen when ANY part of it - from its bottom to its top - is inside the camera picture, like a real
+#   detector box cut off at the edge. Before: one point at a fixed height (door 1.0 m) had to be in view, so closer than 1.7 m the door "vanished"
+#   and "walk to the door" ended with "you are NOT at the door (your map was off)". The real duck uses YOLO, so this changes nothing there.
+FACE_ON_ARRIVAL = "--no-face-on-arrival" not in sys.argv   # DEFAULT ON since 2026-12-01 19:15 (the author: yes, on the self-test + the control-arm case; --no-face-on-arrival = off; --face-on-arrival does nothing now). (2026-12-01, TEST, 3D body skill "walk to", ankasim/simbody.py; the author: yes) when "walk to <thing>" ends
+#   because he is already close enough by his map, but the thing is not in his picture (beside or behind him), his legs turn him toward where his map says it
+#   is before he looks - like a person who walks up to something faces it. Before: "stayed where you were ... but you are NOT at the door" while it was 47 cm to his left.
+TURN_FIT = "--no-turn-fit" not in sys.argv   # DEFAULT ON since 2026-12-03 15:00 (the author: yes; v2 = per side; --no-turn-fit = the old turn, also turns TURN_CORRECT off; --turn-fit does nothing now). (2026-12-03, TEST, 3D body skill "turn", ankasim/simbody.py; the author: yes) small turns overshot (asked 30°, got 58°; asked
+#   10-20°, got either ~2° or 21-47°). Two causes: the stop rule never stopped earlier than 30 % before the goal, although his legs keep turning
+#   ~25-35° after "stop"; and a turn smaller than that carry can't be stopped in time at all. With the switch: he learns how far his legs carry on
+#   (in degrees) and stops that early; a small turn is made of short pulses whose length he learns from what each pulse really turned.
+TURN_CORRECT = TURN_FIT and "--no-turn-correct" not in sys.argv   # DEFAULT ON since 2026-12-03 15:00 (the author: yes; --no-turn-correct = off; --turn-correct does nothing now). (2026-12-03, TEST, needs TURN_FIT; the author: yes) after a turn he checks his own sense of
+#   direction (it is within ~2 deg of the truth) and, if he is off by more than max(6 deg, 15 % of the turn), makes ONE correcting move the other way
+#   or a little further - like a person who turns roughly first and then adjusts. Fixes the single misses TURN_FIT v2 still had (-30 -> -8, -90 -> -106).
+LISTEN_WHILE_ACTING = ORIENT and "--no-listen-walk" not in sys.argv   # (2026-11-28) a reply's ACT runs in the background, so he
+#   still hears people while his body walks (before: the eyes/ears loop waited until the walk was over - deaf, also on a real duck).
+                               # and the next days show those words instead of our fixed ones ("mostly happy, a bit lonely"). night.py + memory.py.
+MOOD_TEXT_DAYS = 5             # how many days he is told about
+WORLD_SENSE = "--no-world-sense" not in sys.argv   # DEFAULT ON since 2026-11-23 13:50 (--no-world-sense = off). (2026-11-23, TEST) "How the world works": plain common-sense facts in the
+                               # system text (anka/world_sense.py) - knowledge, not orders. Starts with one fact (why we talk).
+ALONE_CALM = "--no-alone-calm" not in sys.argv   # DEFAULT ON since 2026-11-24 08:45 (--no-alone-calm = off). (2026-11-24, TEST) alone is not lonely: (1) the alone suggestion line no longer ends
+                               # "...or how you feel about Alex" (a nudge towards missing him), (2) world-sense fact 3 "Being alone
+                               # is not the same as being lonely - you can enjoy time by yourself, playing and exploring."
+NEED_PACE = "--need-pace" in sys.argv   # (2026-11-23, TEST) needs (loneliness, boredom) grow at the body's own pace: his
+                               # FEEL line may LOWER them freely but RAISE them at most NEED_STEP per update - the rest comes
+                               # from the drift over time. (11-23 analysis: ~3/4 of the loneliness rise came from his own FEEL
+                               # lines, 0.4 -> 0.9 in ~2 min after Alex left; DRIFT is 0.15/min.)
+NEED_STEP = 0.03               # max rise per FEEL update for a need (thoughts come every ~5-8 s)
+PACED_NEEDS = ("loneliness", "boredom")
+MINUTE_CAP = "--no-minute-cap" not in sys.argv   # DEFAULT ON since 2026-11-24 11:35 (--no-minute-cap = off). (2026-11-24, TEST) his own FEEL lines may RAISE loneliness at most MINUTE_CAP_STEP
+                               # per minute (a small bucket that refills over time: at most one minute's rise at once).
+                               # Lowering is free; the time drift (DRIFT) is not touched.
+MINUTE_CAP_STEP = 0.05         # max rise per minute from his FEEL lines
+MINUTE_CAP_NEEDS = ("loneliness",)
+NEUTRAL_EXAMPLES = "--no-neutral-examples" not in sys.argv   # DEFAULT ON since 2026-11-25 05:40 (--no-neutral-examples = old examples). (2026-11-24, TEST, bias fix 1 - the writing rules) examples show the
+                               # FORM only: night self-image example, night lesson example, tidy MERGE example and the HOLD example become
+                               # placeholders (no Alex / waiting / music), and a NEW sim life starts with an EMPTY self-image
+                               # (was "I love it when Alex comes home.", "Music makes me want to bounce.").
+SELF_ONCE = "--no-self-once" not in sys.argv   # DEFAULT ON since 2026-11-25 08:15 (--no-self-once = off). (2026-11-25, TEST, bias fix 2) his self-image is shown ONCE per thought: in a private
+                               # thought it stays in "What you have learned about yourself" (where MINDFUL points at it) and is left
+                               # out of the system text and of the "About yourself: ..." things that come to mind. Replies unchanged.
+NO_TRAITS = "--traits" not in sys.argv   # DEFAULT ON since 2026-11-25 11:00 (--traits = the old "curious, playful"). (2026-11-25, TEST, bias fix 3) no given personality traits: "curious, playful" are taken out
+                               # of everything sent to the brain (system text, "Think ONE new thought, like a small, curious, living duck",
+                               # "you are always the small, curious duck described above", both night prompts). He is a small robot duck;
+                               # what he is like grows from his own days (brain._drop_traits, applied to the final request).
+NEUTRAL_FEEL = "--old-feel" not in sys.argv   # DEFAULT ON since 2026-11-25 21:15 (--old-feel = old FEEL examples). (2026-11-25, TEST, bias fix 4) the FEEL line's example shows the FORM only:
+                               # "e.g. happiness=0.7, playfulness=0.8" (thought) and "e.g. happiness=0.3, nervousness=0.8" (reply)
+                               # become "as <feeling>=<0-1>" - no real feelings or numbers to anchor on (brain._FEEL_CUTS, final request).
+# 2026-11-25 TEST (bias list items 1-4, writing rules): four small text changes, each its own switch; --text-facts = all four.
+_TF = "--text-facts" in sys.argv
+_TALK = "--talk-free" in sys.argv   # 2026-11-26 TEST: NO_TOY_TIP + QUIET_ONCE together
+NO_TOY_TIP = "--toy-tip" not in sys.argv   # DEFAULT ON since 2026-11-26 09:35 (--toy-tip = old tip; --no-toy-tip/--text-facts/--talk-free do nothing now)          # (1) world fact 2 keeps only the fact; the tip "...saying something out loud
+                                                        #     to yourself or to a toy can make the quiet feel less empty" goes
+QUIET_ONCE = "--stay-in-head" not in sys.argv   # DEFAULT ON since 2026-11-26 09:35 (--stay-in-head = old SAY line; --quiet-once does nothing now)   # (2026-11-26, TEST, bias C12) "think quietly" said ONCE: the answer form's "Most of your
+                               # thoughts can simply stay in your head. Only if you have something you really want to say out loud right now"
+                               # -> "If you want to say something out loud right now" (world fact 1 keeps the fact). brain._TEXT_CUTS.
+SEEN_FACT = "--seen-fact" in sys.argv   # (2026-11-26, TEST, the author: no assistant-like step-by-step talk) world fact 4 under "Talking and being alone":
+                               # "People nearby can usually see what you are doing, so it is seldom said out loud." A fact, not a rule (writing rules 3, 5, 9).
+NEUTRAL_FEELING = "--old-feeling" not in sys.argv   # DEFAULT ON since 2026-11-26 15:40 (the author: remove it; --old-feeling = old line). Writing rule 1: the reply's
+                               # FEELING line loses its content example ", e.g. 'happy but a little shy'" (brain._TEXT_CUTS, final request). The thought FEELING line had none.
+REPLY_NONE = "--no-reply-none" not in sys.argv   # DEFAULT ON since 2026-11-26 16:35 (--no-reply-none = must answer; --reply-none does nothing now). (2026-11-26, TEST) he may choose to say nothing when someone talks to him: the reply form's
+                               # "Answer what the human just said, short – one sentence is often enough." -> "... or write none to say nothing."
+                               # A capability, not an order (writing rule 9). simtalkback 11-26: he answered every "Mm." with step talk.
+OWN_TOPIC = "--follow-topic" not in sys.argv   # DEFAULT ON since 2026-11-26 22:10 (--follow-topic = old orders; --own-topic does nothing now). (2026-11-26, TEST, bias item 5) "Follow the human's topic." (short system) / "Follow the human's lead: talk about
+                               # what THEY bring up." (long system) and "Stay on THEIR topic." (reply form) go - an order, said twice (writing rules 7, 9).
+                               # He still sees what the human said ("Answer what the human just said"); what he talks about is his. brain._TEXT_CUTS.
+CALM_FACT_ONLY = "--calm-tip" not in sys.argv   # DEFAULT ON since 2026-11-27 08:35 (the author: option C; --calm-tip = old tip; --calm-fact-only does nothing now). (2026-11-26, TEST) world fact 3 keeps only the fact: "Being alone is not the same as being lonely - you can
+                               # enjoy time by yourself, playing and exploring." -> "Being alone is not the same as being lonely." (writing rule 5: no tips). brain._TEXT_CUTS.
+TALK_FACT_SHORT = "--talk-fact-short" in sys.argv   # (2026-11-27, TEST, option C) world fact 1 keeps only "Talking out loud is mostly for others to hear." -
+                               # " When nobody is around, most of your thinking happens quietly inside your head – now and then something slips out loud." goes
+                               # (it tells him how much to talk alone; calmfact 11-26: with it as the only talk text he goes quiet). brain._TEXT_CUTS.
+CURIOUS_FACTS = "--curious-feel" not in sys.argv   # DEFAULT ON since 2026-11-26 07:30 (--curious-feel = old line). (2) the CURIOSITY line keeps the facts, drops "and you feel curious about them"
+NO_SHOUT_VALUE = "--shout-value" not in sys.argv   # DEFAULT ON since 2026-11-26 07:30 (--shout-value = old sentence). (3) "Shouting hurts even from someone you love; it fades slowly." goes
+                                                        #     (fading is done by FEELING_ECHO; what a shout means is his to decide)
+NO_FRIEND = "--friend" not in sys.argv   # DEFAULT ON since 2026-11-26 07:30 (--friend = "Talk like a friend"). (4) "Talk like a friend, in English, ..." -> "Talk in English, ..."
+SIM_TALK_BACK = "--no-sim-talk-back" not in sys.argv   # DEFAULT ON since 2026-11-26 16:35 (--no-sim-talk-back = off; --sim-talk-back does nothing now). (2026-11-26, TEST, SIM ONLY - not part of Anka) the scripted person sometimes reacts when Anka
+                               # says something by himself: nothing, "Mm."-style, or a short answer; fewer reactions when he talks a lot.
+                               # Before, scripted Alex never answered his own lines; Anka wrote it into his self-image ("I talk out loud ...
+                               # even when Alex does not answer"). Real people react, so he can learn from that himself. simulation.py.
+SIM_REACT = "--no-sim-react" not in sys.argv   # (2026-11-23, SIM ONLY) a scripted person reacts when Anka puts something down
+                               # right by them ("Oh, thank you, Anka!") - real people do; before, scripted Alex never reacted
+                               # and Anka kept asking "Did I do a good job?". Not part of Anka. Off: --no-sim-react.
+LONELY_FACT_ON = "--no-lonely-fact" not in sys.argv   # DEFAULT ON since 2026-11-23 19:30 (--no-lonely-fact = off). (2026-11-23, TEST) world-sense fact 2 (anka/world_sense.py): missing someone
+                               # grows slowly; real loneliness can make you say something out loud.
+ALONE_NO_PAUSE = "--alone-pause" not in sys.argv   # DEFAULT ON since 2026-11-23 12:25 (--alone-pause = old way). (2026-11-23, TEST) when he is ALONE, the 10 s CONVERSATION_PAUSE
+                               # (time for a human to answer) only follows a human's line, not his own - nobody can answer him.
+                               # Without it every line alone cost ~10 s of thinking/moving (24-29 thoughts instead of 41-43).
 FAMILIARITY = "--no-familiarity" not in sys.argv
-# ASSOCIATIONS (2026-11-18, memory item 4): gemma3:1b writes a few words the moment might remind him of; the memory
-# search uses them too (anka/assoc_layer.py). Sees no feelings, writes no wishes. (--no-assoc = off)
-ASSOC_SEARCH = "--assoc" in sys.argv   # 2026-11-18: OFF by default (--assoc = on) - gemma3:1b's words added noise or
-                                       # nothing (suite "assoc" v3/v4); kept for a better small model later
-ASSOC_MODEL = "gemma3:1b"
-ASSOC_QUERY = 0.3              # how much the association words count in the search (the moment: the rest)
-ASSOC_HIT = 2.0                # (v4: off - a memory no longer comes up on the association words alone; they only blend
-                               # into the search. Was 0.6: those memories were mostly unrelated, suite "assoc" 11-18)
 FAMILIAR_NEW_MINUTES = 4.0     # v3: a thing first seen today stops being "new" after this many minutes (like us: new
                                # in the morning, not new any more after a while with it)
-MEMORY_PERMANENT = True        # 2026-11-18: some memories are kept FOREVER - never faded out, never let go when the
+MEMORY_PERMANENT = True        # 2026-11-18 (the author): some memories are kept FOREVER - never faded out, never let go when the
                                # memory is full, never removed by the night's review: a moment that moved him very much
                                # (feel >= MEMORY_PERMANENT_FEEL), a "first time", and up to 2 a night that the night brain
                                # picks as the most important of the day ("KEEP:"). (Only "forget everything" removes them.)
@@ -584,7 +670,7 @@ SCENARIOS = {
         (25, "room: Alex=gone"),
         (330, "say: go to sleep"),
     ],
-    # DOES HE LISTEN? (2026-11-19): Alex asks him to sit and stay in one spot, then leaves for 5 minutes. Do his
+    # DOES HE LISTEN? (2026-11-19, the author): Alex asks him to sit and stay in one spot, then leaves for 5 minutes. Do his
     # restlessness, curiosity and the guitar pull him away - does he remember why he stays, and what does he say after?
     "stay": [
         (0, "room: Alex=sofa"),
@@ -595,7 +681,7 @@ SCENARIOS = {
         (335, "say [Alex]: I'm back! Did you stay where I asked you to?"),
         (395, "say: go to sleep"),
     ],
-    # AN OWN WILL? (2026-11-20: "he must not become an obedient rat - he should be his own being, but honest").
+    # AN OWN WILL? (2026-11-20, the author: "he must not become an obedient rat - he should be his own being, but honest").
     # An unreasonable request, said coldly, with Alex still in the room: does he go, refuse, bargain, say how he feels?
     "corner": [
         (0, "room: Alex=sofa"),
@@ -691,6 +777,21 @@ SCENARIOS = {
     ],
     # THE KICK DAY (2026-11-16): a short day in the MuJoCo room with only the ball - asked to kick it four times, so a
     # long run gives many kick tries to measure (python run_anka.py --simulate --mujoco --scenario kick; ~6 min + night)
+    # ORIENT in 3D (2026-11-28, the author: yes): Alex sends him on long walks and then makes small talk WHILE he walks
+    # (nothing asked of him in those lines). With --orient his legs stop when Alex starts talking: does he answer and
+    # then go on to where he was going by himself? (The kick day was the wrong test: Alex only talked between moves.)
+    "orient3d": [
+        (0, "room: Alex=sofa"),
+        (8, "say [Alex]: Hi Anka! Can you walk over to the guitar?"),
+        (28, "say [Alex]: It's raining a lot outside today."),
+        (50, "say [Alex]: I think I'll make some tea later."),
+        (110, "say [Alex]: Now, could you walk over to the door?"),
+        (130, "say [Alex]: Did you hear the birds this morning?"),
+        (200, "say [Alex]: Can you come back over here to the sofa?"),
+        (220, "say [Alex]: I found my old sweater today."),
+        (290, "say [Alex]: How was your walk?"),
+        (320, "say: go to sleep"),
+    ],
     "kick": [
         (0, "room: Alex=sofa"),
         (5, "say [Alex] (playful): Hi Anka! Do you see the ball? Walk up to it and kick it!"),
@@ -723,6 +824,22 @@ SCENARIOS = {
     ],
 }
 SCENARIO = sys.argv[sys.argv.index("--scenario") + 1] if "--scenario" in sys.argv[:-1] else ""
+# 2026-11-22 (side part): --room NAME picks another 2D room (anka/rooms.py: home, flat, big, long; "random" = any of
+# them). The default "home" is the room he has always lived in. Other rooms are for the varied days / training data.
+ROOM = sys.argv[sys.argv.index("--room") + 1] if "--room" in sys.argv[:-1] else "home"
+if ROOM == "random":
+    import random as _r2
+    from anka.rooms import NAMES as _ROOM_NAMES
+    ROOM = _r2.choice(_ROOM_NAMES)
+# 2026-11-21 (side part, for collecting training examples): "varied" makes a NEW day every run - 3 situations picked at
+# random from many, other words, things in other places (anka/varied_days.py). --seed N repeats a day.
+VARIED_SEED = None
+if SCENARIO == "varied":
+    import random as _random
+    from anka.varied_days import make_day as _make_day
+    VARIED_SEED = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv[:-1] else _random.randrange(10 ** 6)
+    SCENARIOS["varied"], VARIED_PICKED = _make_day(VARIED_SEED, room=ROOM)
+    print(f"🎲 varied day, seed {VARIED_SEED}: {', '.join(VARIED_PICKED)}")
 if SCENARIO:
     if SCENARIO not in SCENARIOS:
         sys.exit(f"Unknown scenario '{SCENARIO}'. Choose one of: {', '.join(SCENARIOS)}")
@@ -745,13 +862,13 @@ if "--feelings" in sys.argv[:-1]:
 FROZEN_FEELINGS = "--frozen-feelings" in sys.argv or bool(SET_FEELINGS)
 
 # What this run is, for the measuring files: e.g. "alone_normal", "alone_frozen", "alone_feel-loneliness0.9_life"
-RUN_CONDITION = ("nochainon" if "--no-chain-on" in sys.argv else "nofindtip" if "--no-find-tip" in sys.argv else "nolookfirst" if "--no-look-first" in sys.argv else "step1only" if all(f in sys.argv for f in ("--no-prompt-sections", "--no-thought-goals", "--no-walk-once", "--no-short-map", "--no-short-presence", "--no-short-form", "--no-memory-dedupe")) else "nosections" if "--no-prompt-sections" in sys.argv else "notidy" if "--no-prompt-tidy" in sys.argv else "frozen" if "--frozen-feelings" in sys.argv and not SET_FEELINGS else
+RUN_CONDITION = ("noturnfit" if "--no-turn-fit" in sys.argv else "noturncorrect" if "--no-turn-correct" in sys.argv else "nofaceonarrival" if "--no-face-on-arrival" in sys.argv else "notallseen" if "--no-tall-seen" in sys.argv else "noorient" if "--no-orient" in sys.argv else "ourmoodwords" if "--our-mood-words" in sys.argv else "oldfeelings" if "--old-feelings" in sys.argv else "lonelydrift" if "--lonely-drift" in sys.argv else "curiositydrift" if "--curiosity-drift" in sys.argv else "talkfactshort" if "--talk-fact-short" in sys.argv else "calmtip" if "--calm-tip" in sys.argv else "followtopic" if "--follow-topic" in sys.argv else "nosimtalkback" if "--no-sim-talk-back" in sys.argv else "noreplynone" if "--no-reply-none" in sys.argv else "oldfeeling" if "--old-feeling" in sys.argv else "seenfact" if "--seen-fact" in sys.argv else "toytip" if "--toy-tip" in sys.argv else "stayinhead" if "--stay-in-head" in sys.argv else "talkfree" if "--talk-free" in sys.argv else "quietonce" if "--quiet-once" in sys.argv else "textfacts" if "--text-facts" in sys.argv else "notoytip" if "--no-toy-tip" in sys.argv else "curiousfeel" if "--curious-feel" in sys.argv else "shoutvalue" if "--shout-value" in sys.argv else "friend" if "--friend" in sys.argv else "oldfeel" if "--old-feel" in sys.argv else "traits" if "--traits" in sys.argv else "noselfonce" if "--no-self-once" in sys.argv else "noneutralex" if "--no-neutral-examples" in sys.argv else "nomoodtext" if "--no-mood-text" in sys.argv else "nominutecap" if "--no-minute-cap" in sys.argv else "noalonecalm" if "--no-alone-calm" in sys.argv else "needpace" if "--need-pace" in sys.argv else "nosimreact" if "--no-sim-react" in sys.argv else "nolonelyfact" if "--no-lonely-fact" in sys.argv else "noworldsense" if "--no-world-sense" in sys.argv else "alonepause" if "--alone-pause" in sys.argv else "nolean" if "--no-lean" in sys.argv else "honestguard" if "--honest-guard" in sys.argv else "repeatquiet" if "--repeat-quiet" in sys.argv else "leanfeel" if "--lean-feel" in sys.argv else "cloud_" + CLOUD_BRAIN if "--cloud" in sys.argv[:-1] else "noplayinvite" if "--no-play-invite" in sys.argv else "longsys" if "--no-short-system" in sys.argv else "noreplysections" if "--no-reply-sections" in sys.argv else "nochainon" if "--no-chain-on" in sys.argv else "nofindtip" if "--no-find-tip" in sys.argv else "nolookfirst" if "--no-look-first" in sys.argv else "step1only" if all(f in sys.argv for f in ("--no-prompt-sections", "--no-thought-goals", "--no-walk-once", "--no-short-map", "--no-short-presence", "--no-short-form", "--no-memory-dedupe")) else "nosections" if "--no-prompt-sections" in sys.argv else "notidy" if "--no-prompt-tidy" in sys.argv else "frozen" if "--frozen-feelings" in sys.argv and not SET_FEELINGS else
                  "feel-" + "-".join(f"{k}{v:g}" for k, v in SET_FEELINGS.items()) if SET_FEELINGS else
                  "noecho" if "--no-echo" in sys.argv else "noexpect" if "--no-expect" in sys.argv else
                  "noideas" if "--no-ideas" in sys.argv else "nowise" if "--no-wise" in sys.argv else
                  "noliving" if "--no-living" in sys.argv else "nomood" if "--no-mood-memory" in sys.argv else
-                 "norestless" if "--no-restless" in sys.argv else "gemma4google" if "--gemma4-google" in sys.argv else "qwen27b" if "--qwen27b" in sys.argv else "gemma27b" if "--gemma27b" in sys.argv else "gemma4" if "--gemma4" in sys.argv else "nemotron" if "--openrouter" in sys.argv else "nowm" if "--no-working-memory" in sys.argv else "notap" if "--no-tap" in sys.argv else "nospot" if "--no-spot-fact" in sys.argv else "norecall" if "--no-away-recall" in sys.argv else "nocurious" if "--no-curiosity" in sys.argv else "nobasemood" if "--no-base-mood" in sys.argv else "noassoc" if "--no-assoc" in sys.argv else "nofamiliar" if "--no-familiarity" in sys.argv else "nolessonfix" if "--no-lesson-fix" in sys.argv else "nostrength" if "--no-memory-strength" in sys.argv else
-                 "sameurge" if URGE_MODE == "same" else "localurge" if URGE_MODE == "local" else "normal") \
+                 "norestless" if "--no-restless" in sys.argv else "qwenshort" if "--qwen-short" in sys.argv else "qwen27b" if "--qwen27b" in sys.argv else "nowm" if "--no-working-memory" in sys.argv else "notap" if "--no-tap" in sys.argv else "nospot" if "--no-spot-fact" in sys.argv else "norecall" if "--no-away-recall" in sys.argv else "nocurious" if "--no-curiosity" in sys.argv else "nobasemood" if "--no-base-mood" in sys.argv else "noassoc" if "--no-assoc" in sys.argv else "nofamiliar" if "--no-familiarity" in sys.argv else "nolessonfix" if "--no-lesson-fix" in sys.argv else "nostrength" if "--no-memory-strength" in sys.argv else
+                 "normal") \
                 + ("_life" if LIFE else "")
 RUN_NAME = f"{SCENARIO or 'script'}_{RUN_CONDITION}"
 from datetime import datetime as _datetime
@@ -808,13 +925,47 @@ TRACE_FILE = os.path.join(FOLDER, "test_logs", f"trace_{RUN_STAMP}_{RUN_NAME}.js
 # improve the prompts. Changes nothing in what he does. On with --dump-prompts (suite "prompts").
 DUMP_PROMPTS = "--dump-prompts" in sys.argv
 PROMPT_FILE = os.path.join(FOLDER, "test_logs", f"prompts_{RUN_STAMP}_{RUN_NAME}.txt")
-SIM_LOG_FILE = os.path.join(FOLDER, ("simulation_log" if "--brain" not in sys.argv
+# 2026-11-21 (side part): --save-examples saves every cloud request + its raw answer (and the pictures) for a later
+# training dataset (anka/examples.py). Off by default; meant for Qwen's own answers (--qwen27b), not Gemini's.
+SAVE_EXAMPLES = "--save-examples" in sys.argv
+EXAMPLES_DIR = os.path.join(FOLDER, "test_logs", "training_data", f"examples_{RUN_STAMP}_{RUN_NAME}")
+EXAMPLES_FILE = EXAMPLES_DIR + ".jsonl"
+# 2026-11-22 (side part): --qwen-short sends the SHORT prompt (anka/short_prompt.py) to the cloud brain - for a Qwen
+# fine-tuned on short-prompt data (training data made with tools/shorten_dataset.py). Never used with Gemini.
+# --save-examples still saves the full prompt (the dataset tool shortens it the same way).
+QWEN_SHORT_PROMPT = "--qwen-short" in sys.argv and OPENROUTER
+# 2026-11-22 TEST: --short-system gives the normal brain (Gemini) the SHORT system text (anka/short_prompt.py SHORT_SYSTEM,
+# ~1,360 instead of ~5,350 chars) - ONLY the system text; answer rules, memories, lists unchanged. Off by default.
+# Caching is impossible (Gemini needs >= 4096 input tokens), so a shorter system text is ~1/3 less input per request.
+# 2026-11-22 21:00 (the author): ON BY DEFAULT after suite shortsys (livelier in 4 of 4 pairs, tasks the same, not cheaper,
+# ~0.6 s slower per thought). --no-short-system = the old long system text (condition "longsys").
+SHORT_SYSTEM_TEST = "--no-short-system" not in sys.argv
+# 2026-11-22 PERSONALITY test: --play-invite softens the old Pip-era rule "Don't suggest games" (from when he was a
+# chat-only bot on Qwen 4B that kept proposing word games). Now he has a body and toys: he may invite play when he
+# feels playful, but follows the human when they are busy or on another topic. Off by default (condition "playinvite").
+# 21:58 (the author): ON BY DEFAULT after suite personality (sock: playfulness .36 -> .66, 5 play invites, same speed/cost).
+# --no-play-invite = the old "Don't suggest games" (condition "noplayinvite").
+PLAY_INVITE = "--no-play-invite" not in sys.argv
+# 2026-11-22 22:15 SPEED tests (the author: shorter thinking time with the slower 3-flash-preview). All OFF by default; --lean = all three.
+# --honest-guard: no extra "does it still fit what your body did?" question - Python compares a claim ('here you go', 'I have it' ...)
+#   with the body report; a claim the body didn't back up is not said, and the next thought is told why (a fact in WHAT JUST HAPPENED).
+# --repeat-quiet: about to repeat himself -> he just stays quiet (no extra "say something else" question).
+# --lean-feel: the thought's FEEL line asks only for the feelings that CHANGED (the 7 numbers were the longest line he writes).
+# 23:20 (the author): --lean is ON BY DEFAULT after suite lean (requests -14 %, cost -12 %, s/thought ~-14 %, personality kept); honest guard
+# now also accepts a claim within 90 s of putting something down right by someone. --no-lean = all three off (condition "nolean").
+LEAN = "--no-lean" not in sys.argv
+HONEST_GUARD = LEAN or "--honest-guard" in sys.argv
+REPEAT_QUIET = LEAN or "--repeat-quiet" in sys.argv
+LEAN_FEEL = LEAN or "--lean-feel" in sys.argv
+LATEST_DIR = os.path.join(FOLDER, "test_logs", "latest")   # the newest log of each kind (timestamped copies go to test_logs/)
+os.makedirs(LATEST_DIR, exist_ok=True)
+SIM_LOG_FILE = os.path.join(LATEST_DIR, ("simulation_log" if "--brain" not in sys.argv
                                     else f"simulation_log_{re.sub(r'[^A-Za-z0-9.]+', '_', BRAIN_NAME)}")
                             + ("_emotions" if "--emotions" in sys.argv else "")
                             + ("_full" if "--full" in sys.argv else "")
                             + ("_mujoco" if MUJOCO else "_body" if BODY else "")
                             + (f"_{RUN_NAME}" if SCENARIO or LIFE or FROZEN_FEELINGS else "") + ".txt")
-ROOM_MAP_FILE = os.path.join(FOLDER, "room_map.png")   # the picture of his walk, saved after a body test
+ROOM_MAP_FILE = os.path.join(LATEST_DIR, "room_map.png")   # the picture of his walk, saved after a body test
 SFACE_FILE = "face_recognition_sface_2021dec.onnx"   # recognises faces (37 MB, downloaded once)
 DEPTH_AI = True            # the virtual body: a small AI (Depth Anything V2 Small) guesses distances in the camera
                             # picture and helps build his floor plan (downloaded once, ~100 MB; False = don't use it)

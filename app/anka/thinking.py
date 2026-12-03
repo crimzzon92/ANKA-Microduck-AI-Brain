@@ -5,7 +5,7 @@ import re
 import time
 from datetime import date, datetime
 
-from settings import INNER_URGE, URGE_MODE, FAMILIARITY, LESSON_FIX, ASSOC_SEARCH, RESTLESSNESS, RESTLESS_AFTER, RESTLESS_FULL, LAST_WORDS_FOR
+from settings import FAMILIARITY, LESSON_FIX, RESTLESSNESS, RESTLESS_AFTER, RESTLESS_FULL, LAST_WORDS_FOR
 from settings import PROMPT_TIDY, PROMPT_SECTIONS, THOUGHT_GOALS, WALK_ONCE, SHORT_PRESENCE, SHORT_FORM
 from settings import RESTLESS_WALK_ONLY, CURIOSITY, CURIOUS_AFTER, AWAY_SPOT_FACT, AWAY_RECALL, WORKING_MEMORY
 from settings import MAX_PICTURES, PICTURE_MEMORY, EXPECT, FROZEN_FEELINGS, IDEAS, MAX_IDEAS, SURPRISE_DIARY, STUCK_AFTER, WISE_WHEN_STUCK
@@ -24,6 +24,10 @@ def think_pace():
 
 # 2026-11-08: speaking is an optional line, not a yes/no question every thought (asked every 4–6 s, a direct
 # "do you want to speak?" pulled him towards yes: 14–18 lines in 5 min alone). Still entirely his choice.
+from settings import HONEST_GUARD, REPEAT_QUIET, LEAN_FEEL, ALONE_NO_PAUSE, ALONE_CALM, CURIOUS_FACTS
+ALONE_CALM_ON = lambda: ALONE_CALM
+THINK_HEADER = "[PRIVATE THINKING TIME. Your thoughts are private - nobody hears them.]"   # (2026-11-23; was "Nobody can hear you right now.")
+_CLAIM = re.compile(r"(?i)\b(here (it is|you go|is your|'s your)|got it|i('ve| have) got (it|the|your)|i have (it|the|your)|i brought|brought (it|you|your)|all yours|in my beak|bringing (it|you|your)|delivered)\b")
 SAY_FORMAT = ("Most of your thoughts can simply stay in your head. Only if you have something you really want to say "
               "out loud right now (NEW, not said before{heard_or_not}), fill in SAY – otherwise write none.\n"
               "SAY: <what you say out loud, or none>\n"
@@ -164,7 +168,7 @@ def curious_words(now):
     if len(names) == 1:
         feel = feel.replace("about them", "about it")
     state["curious_line"] = (f"Things you know are in this room but haven't been close to today: {', '.join(names)} - "
-                             f"nothing new has happened for {how_long(quiet)}, and {feel}.\n")
+                             f"nothing new has happened for {how_long(quiet)}" + ("" if CURIOUS_FACTS else f", and {feel}") + ".\n")
     return state["curious_line"]
 
 
@@ -209,7 +213,8 @@ def presence_facts(now):
     #  at missing Alex the way "guitar – very familiar" pointed at the guitar; ~45-50 % of his alone thoughts were Alex)
     if last_talk and state["last_human"] and now - state["last_human"] < LAST_WORDS_FOR:
         out += f'The last thing {who} said to you ({ago(now - state["last_human"])}): "{last_talk[:160]}"\n'
-    return out + "Nobody can hear you right now: anything you say out loud, only you will hear.\n"
+    # (2026-11-23: only the fact - why and when we talk comes from the world sense, anka/world_sense.py)
+    return out + "Nobody else is here right now.\n"
 
 
 def reflection_material(name):
@@ -230,15 +235,17 @@ def reflection_material(name):
             material.append(m)  # (the same memory only once)
     return (("\nYou are alone right now." if is_alone() else "\nNobody is in view right now.")
             + " Besides what is around you, you could also think about yourself: "
-            "who you are becoming, what you like or fear, something that happened, a dream, or how you feel "
-            f"about {name or 'the human'}.\n"
+            + ("who you are becoming, what you like or fear, something that happened, or a dream.\n" if ALONE_CALM_ON() else
+               "who you are becoming, what you like or fear, something that happened, a dream, or how you feel "
+               f"about {name or 'the human'}.\n")
             + ("Things from your own life that come to mind (use one, or none):\n- " + "\n- ".join(material) + "\n"
                if material else ""))
 
 
 def should_yield():
     """Should the thought be dropped? Yes if you talk, if Anka is answering you, or if the voice needs the turn."""
-    return listening.is_set() or not heard.empty() or answering.is_set() or voice_waiting.is_set()
+    return (listening.is_set() or not heard.empty() or answering.is_set() or voice_waiting.is_set()
+            or bool(state.get("reply_acting")))   # (ATTENTION 2026-11-28: his body is still doing what he said in a reply)
 
 
 def think_loop():
@@ -292,8 +299,10 @@ def _think_loop():
         if now < next_thought:
             continue
         # Don't disturb while you talk, while Anka listens, answers or already speaks
-        if should_yield() or speaking() or now - max(state["last_human"], state["last_pip"]) < CONVERSATION_PAUSE:
-            next_thought = now + 5
+        _pause_from = (state["last_human"] if ALONE_NO_PAUSE and is_alone(now)      # (2026-11-23: alone nobody answers him)
+                       else max(state["last_human"], state["last_pip"]))
+        if should_yield() or speaking() or now - _pause_from < CONVERSATION_PAUSE:
+            next_thought = now + (1 if ALONE_NO_PAUSE and is_alone(now) else 5)
             continue
         # Resting? Then Anka thinks less often until something happens (saves the computer, breaks loops)
         next_thought = now + min(REST_MAX, think_pace() * (2 ** state["rest"]))
@@ -432,12 +441,12 @@ def _think_loop():
                "different this time.\n" if state.get("repeated_thought") else "")
             + (f"NOTE: your last {len(recent[-3:])} thoughts were all about the same thing.\n" if stuck else ""))
         answer_form = ("Reply in EXACTLY this form:\n"
-            + ("URGE: <first listen only to your feelings, as if nothing around you mattered: what do they make you "
-               "want right now? A few words, first person>\n" if INNER_URGE else "")
             + "THOUGHT: <one short private thought, first person, at most 20 words>\n"
-            "FEEL: curiosity=<0-1>, boredom=<0-1>, loneliness=<0-1>, happiness=<0-1>, affection=<0-1>, "
-            "nervousness=<0-1>, playfulness=<0-1>\n"
-            "FEELING: <how you feel, in your own words – a few words, mixed feelings are fine>\n"
+            + ("FEEL: <only the feelings that changed since your last thought, e.g. happiness=0.7, playfulness=0.8 – or none>\n"
+               if LEAN_FEEL else
+               "FEEL: curiosity=<0-1>, boredom=<0-1>, loneliness=<0-1>, happiness=<0-1>, affection=<0-1>, "
+               "nervousness=<0-1>, playfulness=<0-1>\n")
+            + "FEELING: <how you feel, in your own words – a few words, mixed feelings are fine>\n"
             "FACE: <your face right now, one word: happy, curious, surprised, excited, sleepy, bored, sad, "
             "thinking, love, shy, scared, annoyed or playful>\n"
             "REMEMBER: <yes if this moment is important enough for your diary, otherwise no>"
@@ -474,7 +483,7 @@ def _think_loop():
                                 + _pictures_note() if has_kp else ""))
         # ===== Step 1: one thought and one feeling – nothing else =====
         step1 = (
-            "[PRIVATE THINKING TIME. Nobody can hear you right now.]\n"
+            THINK_HEADER + "\n"
             + situation
             + mind_notes
             + f"Your feelings right now (as numbers): {feelings_now}\n"
@@ -485,7 +494,6 @@ def _think_loop():
             + "\nThink ONE new thought, like a small, curious, living duck. Then say how you feel now.\n"
             + know_myself
             + expect_check
-            + _urge_before()
             + answer_form
         )
         if PROMPT_SECTIONS:
@@ -495,12 +503,12 @@ def _think_loop():
             # then his own mind, then people and memories (filled in by ask_brain at <<MEMORIES>>), what just happened
             # last of the facts, and the answer form at the very end.
             step1 = (
-                "[PRIVATE THINKING TIME. Nobody can hear you right now.]\n\n"
+                THINK_HEADER + "\n\n"
                 + "=== RIGHT NOW ===\n" + clock_note() + "\n" + now_text + last_request_words(now)
                 + reflection_material(name)
                 + "\n=== YOUR MIND ===\n"
                 + f"Your feelings right now (as numbers): {feelings_now}\n"
-                + goal_text + mind_notes + know_myself + expect_check + _urge_before()
+                + goal_text + mind_notes + know_myself + expect_check
                 + "\n<<MEMORIES>>\n"
                 + (f"\n=== WHAT JUST HAPPENED ===\n{happened}\n"
                    "This is the most important thing right now – let your thought be about it.\n" if events else "")
@@ -522,8 +530,7 @@ def _think_loop():
                        "other words:\n- " + "\n- ".join(f"({ago(now - t)}) {x}" for t, x in state["said"][-8:]) + "\n"
                        if state["said"] else "")
         heard_or_not = "" if human_is_here() else \
-            (" – nobody is here to hear you, only you would hear it"
-             if is_alone(now) else " – the human isn't in view; if you call out, they might or might not hear you")
+            (" – nobody else is here" if is_alone(now) else " – the human isn't in view; if you call out, they might or might not hear you")
         # one trip or two? (decided once per thought, so the answer format matches what was asked)
         one_step = ONE_STEP_THOUGHTS is True or (ONE_STEP_THOUGHTS == "cloud" and cloud_is_on())
         if one_step:
@@ -538,10 +545,6 @@ def _think_loop():
         search = " ".join(x for x in (happened if events else "", recent[-1] if recent else "",
                                       goals[0]["text"] if goals else "",
                                       ft[1] if ft and time.time() - ft[0] < 300 else "", state["scene"]) if x)
-        if ASSOC_SEARCH:      # 2026-11-18: gemma writes association words for this moment - WITHOUT his feelings
-            from anka.assoc_layer import set_moment
-            set_moment(" ".join(x for x in (happened if events else "", recent[-1] if recent else "",
-                                            goals[0]["text"] if goals else "", state["scene"]) if x), search)
         try:
             think_level.level = level
             answer, sent = ask_brain(talk_in_mind + [{"role": "user", "content": step1}],
@@ -567,13 +570,6 @@ def _think_loop():
             continue  # you started talking while Anka was thinking – drop the thought
 
         thought = field("THOUGHT", answer)
-        urge = (field("URGE", answer) or "").splitlines()[0].strip() if INNER_URGE else ""
-        shown_urge = state["urge"][1] if URGE_MODE == "local" and state.get("urge") and time.time() - state["urge"][0] < 60 else None
-        if urge and not re.fullmatch(r"(?i)\W*(none|no|nothing)\W*", urge):
-            state["urge"] = (time.time(), urge[:120])
-            print(f"🌀 (inner urge: {urge[:120]})")
-        else:
-            urge = ""
         feeling_line = field("FEEL", answer)
         own_words = clean_feeling(field("FEELING", answer))
         if own_words and not FROZEN_FEELINGS:   # (experiment: held feelings – his own words don't carry over)
@@ -593,6 +589,7 @@ def _think_loop():
         if keep and not re.fullmatch(r"(?i)\W*(none|no|nothing|n/?a)\W*", keep.splitlines()[0]):
             keep_picture(picture, keep.splitlines()[0].strip(" .\"")[:120])     # his choice: keep what he sees now
         act_text, act_result = "", None
+        extra_acts = []   # (2026-11-22) body steps from the follow-up questions (SAY check / instead of repeating) - for the trace
         failed_now = False
         if HAS_BODY:
             if WORKING_MEMORY:                      # (2026-11-19: he may let go of / hold something in a thought too)
@@ -708,7 +705,7 @@ def _think_loop():
                 before = dict(feelings)
                 for k, v in re.findall(rf"({FEELING_NAMES})\s*[=:]\s*([01](?:\.\d+)?)",
                                        feeling_line, re.I):
-                    feelings[k.lower()] = min(1.0, max(0.0, float(v)))
+                    set_feeling(k.lower(), v)   # (NEED_PACE: needs rise at the body's pace)
                 note_jolt(before, feelings)
                 settle_echoes(before, (f"this happened: {happened}" if events else f"you thought: {thought}"))
                 pending = state.pop("unrated", None)
@@ -740,7 +737,7 @@ def _think_loop():
                 "[Now you are deciding whether to say something out loud. The situation is the same as above.]\n"
                 + (f"IMPORTANT – this just happened: {happened}\n" if events else "")
                 + ("The human is here with you right now.\n" if human_is_here() else
-                   "You are alone right now – nobody is here to hear you.\n" if is_alone(now) else
+                   "You are alone right now – nobody else is here.\n" if is_alone(now) else
                    "The human is not in front of your camera right now.\n")
                 + f"Your thought just now: {thought}\n"
                 f"Your feelings: {feelings_after}\n"
@@ -760,7 +757,7 @@ def _think_loop():
             said = field("SAY", answer2) or ""
             if said and not re.search(r"(?i)speak\s*:?\s*no\b", answer2):
                 if HAS_BODY and re.match(r"(?i)\s*ACT\s*:", said):   # (a move, not words – never said out loud)
-                    run_act(re.sub(r"(?i)^\s*ACT\s*:\s*", "", said).splitlines()[0])
+                    extra_acts += run_act(re.sub(r"(?i)^\s*ACT\s*:\s*", "", said).splitlines()[0]) or []
                     said = ""
                 text = clean(said)
                 if re.fullmatch(r"(?i)\W*(nothing|none|no)\W*", text):
@@ -773,7 +770,18 @@ def _think_loop():
         # body did something, he hears what it reported before he speaks, and decides himself if his words still
         # fit (2026-11-06: "I've got it! I'm coming to you now!" while the body said "the cup is not here").
         said_check = None
-        if text and act_result:
+        if text and act_result and HONEST_GUARD:   # (2026-11-22 --honest-guard: no extra question, a fact check in Python)
+            holding = getattr(body, "holding", None)
+            done_now = " ".join(str(x.get("result", "")) for x in act_result)
+            delivered_lately = time.time() - state.get("delivered_at", 0) < 90   # (he just put it down by someone)
+            if _CLAIM.search(text) and not holding and not delivered_lately and "right by" not in done_now and "picked up" not in done_now:
+                report = "; ".join(f"'{x['step']}' → {x['result']}" for x in act_result)[:300]
+                state["events"].append(f'You were about to say out loud "{text}", but your body reported: {report} – '
+                                       "and your beak is empty, so you didn't say it.")
+                print(f"🔎 (his body didn't back up what he was about to say – not said: \"{text}\")")
+                said_check = {"before": text, "after": "", "guard": True}
+                text, reason = "", ""
+        if text and act_result and not HONEST_GUARD:
             holding = getattr(body, "holding", None)
             report = "\n".join(f"- '{x['step']}' → {x['result']}" for x in act_result)
             step_check = (
@@ -892,6 +900,10 @@ def _think_loop():
 
         said_lately = [x for _, x in state["said"][-8:]]
         greeting = any("came back" in e or "woke up" in e for e in events)
+        if REPEAT_QUIET and text and not greeting and means_same(text, said_lately):   # (2026-11-22 --repeat-quiet)
+            print(f"🔁 ({NAME} was about to repeat itself: {text})")
+            print(f"🤐 ({NAME} stays quiet instead – no extra question)")
+            text = ""
         if text and not greeting and means_same(text, said_lately):  # a greeting may sound like an old one
             # The brain chooses itself: say something else, or stay quiet
             print(f"🔁 ({NAME} was about to repeat itself: {text})")
@@ -905,7 +917,7 @@ def _think_loop():
                     temperature=0.9, max_tokens=50, no_memories=True, with_goals=False, stop=should_yield)
                 move = re.search(r"(?i)\bACT\s*:\s*([^\n]*)", other or "") if HAS_BODY else None
                 if move:
-                    run_act(move.group(1))  # he chose to move instead of talking
+                    extra_acts += run_act(move.group(1)) or []  # he chose to move instead of talking
                 other = clean(other)
             except Interrupted:
                 raise
@@ -924,10 +936,10 @@ def _think_loop():
             goals_now = [g["text"] for g in goals]
         trace("thought", thought=thought, repeated=False, feel_after={k: round(v, 2) for k, v in feelings.items()},
               speak=text or None, speak_reason=reason or None, said_check=said_check, may_talk=may_talk, echo=echo_text() or None,
-              mindful=mindful_raw, urge=urge or shown_urge or None,
+              mindful=mindful_raw,
               goal_events=goal_events,
               goals=goals_now, goals_asked=state["thought_nr"] % GOALS_EVERY == 0,
-              seconds=round(time.time() - now, 1), **common_log)
+              seconds=round(time.time() - now, 1), extra_act_result=extra_acts or None, **common_log)
 
 
 
@@ -980,21 +992,6 @@ def last_request_words(now):
     return (f'The last thing {who} said to you ({ago(now - state["last_human"])}): "{last["human"][:160]}"'
             + (f' – you answered: "{last["duck"][:120]}"' if last.get("duck") else "") + "\n")
 
-def _urge_before():
-    """The urge from his last thought, if it was recent - so a wish can last longer than one thought (a fact about
-    himself, never an order: what he does is still his own choice)."""
-    if URGE_MODE == "off" or not state.get("urge"):
-        return ""
-    t, text = state["urge"][:2]
-    if URGE_MODE == "local":     # the feeling layer: fresh every ~20 s
-        if time.time() - t > 60:
-            return ""
-        return f"Your inner urge right now (from your feelings, not from what you see): {text}\n"
-    if time.time() - t > 90:
-        return ""
-    return f"A moment ago your feelings made you want: {text}\n"
-
-
 def _pictures_note():
     """A fact for KEEP_PICTURE (2026-11-10): how many pictures he kept today and how many his memory holds."""
     today = date.today().isoformat()
@@ -1006,7 +1003,7 @@ def _pictures_note():
 
 
 # ---- other parts of Anka (imported last, so the parts can use each other) ----
-from anka.feelings import (FEELING_NAMES, clean_feeling, drift_feelings, feelings, feelings_lock, feelings_short, note_jolt, recent_moments, settle_echoes, strong_feeling, echo_text)
+from anka.feelings import (FEELING_NAMES, set_feeling, clean_feeling, drift_feelings, feelings, feelings_lock, feelings_short, note_jolt, recent_moments, settle_echoes, strong_feeling, echo_text)
 from anka.memory import (familiar_words, relevant_lessons, keep_picture, ideas, ago, comes_to_mind, conversations, diary, goals, how_long, human_name, lessons, memory_lock, remember, same_fact, save_memory, self_image, write_diary)
 from anka.brain import (clock_note, think_level, Interrupted, ask_brain, clean, cloud_is_on, field, follow_up, means_same, memories_shown)
 from anka.trace import trace

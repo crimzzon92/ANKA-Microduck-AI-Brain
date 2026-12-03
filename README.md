@@ -61,14 +61,14 @@ This repository is updated often. Expect things to change, break and get better.
 
 ## Progress (November 2026)
 
-![Anka's development so far: what he can do over time, and three key measures](docs/progress/2026-11-19/overview.png)
+![Anka's development in November: what he can do over time, and three key measures](docs/progress/2026-11-30/overview.png)
 
-- He can do **26 things** after four weeks of building – from thinking and feeling to tapping a guitar with his beak.
-- Alone for three days he now walks **18.7 m a day** (was 7.7 m) and stands still 36 % of the time (was 67 %).
-- He stays put when Alex asks him to – and says so truthfully afterwards.
-- The kick is still weak: lined up 5 of 28 tries (was 1 of 55).
+- He can do **37 things** after five weeks of building – from thinking and feeling to turning toward a voice.
+- He grows **his own personality**: a new life starts with an empty self-image, and every text he reads was checked so that it gives facts, not a character. Our example line ended up in his self-image on 8 of 8 days before, 0 of 8 after.
+- **Attention:** when someone starts to talk, his head turns toward the voice and his legs stop – and he goes on with his errand by himself afterwards.
+- Still open: he sometimes says *"I stayed right here the whole time"* when he didn't. The kick is paused (lined up 5 of 28).
 
-➡️ **[Full progress report](docs/progress/2026-11-19.md)** – all monthly reports are in [docs/progress/](docs/progress/).
+➡️ **[Full progress report](docs/progress/2026-11-30.md)** – all monthly reports are in [docs/progress/](docs/progress/).
 
 ## What he can do
 
@@ -153,6 +153,8 @@ In Pollen's MuJoCo simulator, running the real Microduck software:
 - He acts out Pollen's ready-made emotions (sad, laugh, yes, no, excited …).
 - Between his thoughts his body keeps living: he glances about, tilts his head, shifts his weight, breathes, follows a rolling ball with his eyes and turns towards what he looks at. Before this, he stood completely still 97 % of the time between his own moves. Now it is about 20 %.
 - He builds his own map of the room, like a robot vacuum, and ends a 17-minute day only 5–13 cm off.
+- When someone starts to talk, his head turns toward the voice and his legs stop – and afterwards he goes on with his errand by himself.
+- His turns stop where he meant: he learns how far his legs carry on after "stop" and adjusts once if he missed (28 of 28 test turns within the body's own limit).
 
 ### 🎯 He predicts, gets surprised, and adapts
 Before every action he says what he expects. Afterwards he rates how surprised he was. Over three days in one life, his
@@ -274,11 +276,13 @@ bigger model goes over the day and writes lessons, ideas and beliefs about himse
 | `anka/activity.py` | Notes which parts of him are busy, for the brain view (never changes what he does) |
 | `ankasim/brain_window.py` | The brain view window (OpenCV); `app/viz/index.html` is the same in a browser |
 | `ankasim/camera_model.py` | The duck's camera (the retail Microduck's by default) |
-| `anka/urge_layer.py` · `anka/assoc_layer.py` | Experiments with a small local model (wishes, memory search words) – off by default |
+| `anka/working_memory.py` | What he holds in mind right now (promises, what he agreed to) |
+| `anka/attention.py` | Attention: turning toward a voice, where voices came from, "turn to Alex" |
+| `anka/world_sense.py` | A few plain facts about how the world works, in neutral words |
 | `tools/` | Test suites, the scorer (`score_run.py`), replays, small test programs |
 
 **Brains used:**
-- **Day:** `gemini-3.5-flash-lite` (fast and cheap; `gemini-3-flash-preview` is the fallback when Google is busy).
+- **Day:** `gemini-3-flash-preview` (livelier than the cheaper `gemini-3.5-flash-lite`, which is the fallback when Google is busy).
 - **Night and "wise" thoughts:** `gemini-4-argon`.
 - **Reserve:** Qwen3.5-4B (3-bit) in Ollama, for when the network is gone. It fits in the 8 GB of RAM that the dev machine (an M1 MacBook) has.
 - **Memory search:** `nomic-embed-text`.
@@ -288,7 +292,7 @@ bigger model goes over the day and writes lessons, ideas and beliefs about himse
   he was handing the sock over before he got there, and the nightly reflection was thinner. Not run locally yet. Rough
   needs to run it on your own computer: about 32–48 GB of unified memory (Mac) or a 24 GB graphics card. Fine-tuning it
   on Anka's own good runs might make it fit him better – not tried yet. To try it: put an OpenRouter key in
-  `app/openrouter.key` (never committed) and start with `--qwen27b`, or run `tools/Anka suite - qwen27b.command`.
+  `app/openrouter.key` (never committed) and start with `--qwen27b`, or run `tools/one-off/Anka suite - qwen27b.command`.
 
 ## Quick start
 

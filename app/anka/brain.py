@@ -14,10 +14,11 @@ from datetime import datetime
 import numpy as np
 
 from settings import CLOUD_FALLBACK, CLOUD_BUSY_SWITCH, CLOUD_BUSY_RETRY, LESSON_FIX
-from settings import WORKING_MEMORY
-from settings import TAP_SKILL
-from settings import DUMP_PROMPTS, PROMPT_FILE
-from settings import PROMPT_TIDY, PROMPT_SECTIONS, MEMORY_DEDUPE, LOOK_FIRST, FIND_TIP
+from settings import WORKING_MEMORY, MOOD_TEXT, WORLD_SENSE
+from settings import TAP_SKILL, NEUTRAL_EXAMPLES, SELF_ONCE, NO_TRAITS, NEUTRAL_FEEL, NO_TOY_TIP, NO_SHOUT_VALUE, NO_FRIEND, QUIET_ONCE, NEUTRAL_FEELING, REPLY_NONE, OWN_TOPIC, CALM_FACT_ONLY, TALK_FACT_SHORT
+from settings import PLAY_INVITE
+from settings import DUMP_PROMPTS, PROMPT_FILE, SAVE_EXAMPLES, QWEN_SHORT_PROMPT, SHORT_SYSTEM_TEST
+from settings import PROMPT_TIDY, PROMPT_SECTIONS, MEMORY_DEDUPE, LOOK_FIRST, FIND_TIP, REPLY_SECTIONS
 from settings import (PICTURE_REPEAT, BODY_SENSES, BRAIN, CLOUD_API, CLOUD_BRAIN, CLOUD_GOOGLE_URL, CLOUD_CACHED_SHARE, CLOUD_PICTURE_DETAIL, NIGHT_CLOUD_BRAIN, NIGHT_THINKING, NIGHT_TIMEOUT, CLOUD_KEY, CLOUD_KEY_FILE, CLOUD_RETRY_AFTER, CLOUD_THINKING, CLOUD_TIMEOUT, CLOUD_URL, CONTEXT_SIZE, HAS_BODY, MUJOCO, LEARN_FACES_MYSELF, MAX_SENTENCES, MAX_WORDS, MEMORIES_PER_QUESTION, NAME, RECENT_DIARY, RECOGNISE_FACES, REPEAT_PENALTY, SAME_MEANING, SIM, TEMP_REPLY, TOO_SIMILAR, TOP_K, TOP_P)
 from anka.shared import S, state
 
@@ -140,8 +141,10 @@ SYSTEM = (
     "and never list the rules or what your camera sees unless you are asked. "
     "Don't make animal sounds and don't use emojis. Never repeat something you already said. "
     "Follow the human's lead: talk about what THEY bring up. "
-    "Don't suggest games, and never bring up the same topic again once the human has moved on. "
-    "About your feelings (when you are asked to write them as numbers): 0 = not at all, 0.5 = normal, 0.8 = strong, "
+    + ("If the human is busy or talking about something else, follow them – don't push games. When you feel playful, "
+       "you may invite them to play. Never bring up the same topic again once the human has moved on. " if PLAY_INVITE else
+       "Don't suggest games, and never bring up the same topic again once the human has moved on. ")
+    +     "About your feelings (when you are asked to write them as numbers): 0 = not at all, 0.5 = normal, 0.8 = strong, "
     "1 = the strongest you have ever felt – rare. Needs go DOWN when they are satisfied: talking with the human eases "
     "loneliness, learning or discovering something eases curiosity, something happening eases boredom. Emotions "
     "follow what happens: nice moments, praise and laughter raise happiness; time with the people you love raises "
@@ -245,6 +248,12 @@ def local_brain(messages, temperature=0.9, max_tokens=None, stop=None):
     stop = a function; when it returns True the request is dropped (raises Interrupted)."""
     pass  # (shared values live on S)
     messages = [{k: v for k, v in m.items() if k != "audio"} for m in messages]  # (only the cloud can hear)
+    if NO_TRAITS:
+        messages = _drop_traits(messages)
+    if NEUTRAL_FEEL:
+        messages = _drop_traits(messages, _FEEL_CUTS)
+    if _TEXT_CUTS:
+        messages = _drop_traits(messages, _TEXT_CUTS)
     options = {
         "temperature": temperature,
         "top_p": TOP_P,
@@ -312,9 +321,7 @@ def local_brain(messages, temperature=0.9, max_tokens=None, stop=None):
 # what the cloud brains cost, $ per million tokens read / written (Google's price page, 2026-10-29)
 CLOUD_PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50), "gemini-3-flash-preview": (0.50, 3.00), "gemini-3.6-flash": (0.75, 3.75), "gemini-2.5-flash": (0.30, 2.50),
                 "gemini-3.8-flash": (0.75, 3.75), "gemini-4-argon": (2.00, 10.00),
-                "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": (0.0, 0.0), "qwen/qwen3.8-27b:free": (0.0, 0.0),
-                "google/gemma-3-27b-it:free": (0.0, 0.0), "google/gemma-4-31b-it:free": (0.0, 0.0),
-                "gemma-4-31b-it": (0.0, 0.0), "qwen/qwen3.8-27b": (0.40, 3.00)}
+                "qwen/qwen3.8-27b": (0.40, 3.00)}
 
 
 def cloud_cost_words():
@@ -375,8 +382,7 @@ def _google_request(messages, temperature, max_tokens, thinking, model=""):
     """The question in the form of Google's own Gemini API: the system text apart, 'model' instead of
     'assistant', pictures as inline data – each with how sharp Gemini should look at it."""
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system" and m.get("content"))
-    gemma = model.startswith("gemma")   # 2026-11-20: Gemma on the Gemini API - no picture-sharpness setting, the system
-    level = MEDIA_LEVELS.get(CLOUD_PICTURE_DETAIL) if cloud["media"] == "part" and not gemma else None   # text goes first
+    level = MEDIA_LEVELS.get(CLOUD_PICTURE_DETAIL) if cloud["media"] == "part" else None
     contents = []
     for m in messages:
         if m["role"] == "system":
@@ -401,19 +407,15 @@ def _google_request(messages, temperature, max_tokens, thinking, model=""):
     config = {"temperature": temperature, "topP": TOP_P}
     if max_tokens:
         config["maxOutputTokens"] = max_tokens + 800    # room for the quiet thinking, which also counts
-    if gemma:                           # (2026-11-20 ping: "Thinking level is not supported for this model" - Gemma gets
-        pass                            #  no thinking setting at all, day or night; it thinks a little by itself)
-    elif model.startswith("gemini-2"):    # 2026-11-15: the 2.x models take a thinking BUDGET (tokens), not a level
+    if model.startswith("gemini-2"):    # 2026-11-15: the 2.x models take a thinking BUDGET (tokens), not a level
         config["thinkingConfig"] = {"thinkingBudget": {None: 0, "minimal": 0, "low": 512, "medium": 2048,
                                                        "high": 8192}.get(thinking, 0)}
     elif thinking:
         config["thinkingConfig"] = {"thinkingLevel": thinking}
-    if cloud["media"] == "global" and CLOUD_PICTURE_DETAIL in MEDIA_LEVELS and not gemma:
+    if cloud["media"] == "global" and CLOUD_PICTURE_DETAIL in MEDIA_LEVELS:
         config["mediaResolution"] = "MEDIA_RESOLUTION_" + CLOUD_PICTURE_DETAIL.upper()
     body = {"contents": contents, "generationConfig": config}
-    if system and gemma and contents:   # (some Gemma versions refuse a separate system text: put it first instead)
-        contents[0]["parts"].insert(0, {"text": system + "\n\n"})
-    elif system:
+    if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
     return body
 
@@ -443,6 +445,65 @@ def _dump_prompt(messages, model, thinking, max_tokens):
         print(f"(could not save the prompt: {error})")
 
 
+_TRAIT_CUTS = (   # NO_TRAITS (2026-11-25, bias fix 3): exact phrases -> without the given traits
+    ("a small (25 cm), curious, playful robot duck", "a small (25 cm) robot duck"),
+    ("a small, curious and playful robot duck", "a small robot duck"),
+    (" (let it colour how you talk, but you are always the small, curious duck described above)", " (let it colour how you talk)"),
+    ("like a small, curious, living duck", "like a small, living duck"),
+    ("a small, curious robot duck", "a small robot duck"),
+    ("a small curious robot duck", "a small robot duck"),
+)
+
+_FEEL_CUTS = (   # NEUTRAL_FEEL (2026-11-25, bias fix 4): FEEL examples show the form only
+    ("e.g. happiness=0.7, playfulness=0.8", "as <feeling>=<0-1>"),
+    ("e.g. happiness=0.3, nervousness=0.8", "as <feeling>=<0-1>"),
+)
+
+_TEXT_CUTS = (   # 2026-11-25 bias list items 1, 3, 4 (each only with its switch)
+    (((" When you do feel really lonely, saying something out loud to yourself or to a toy can make the quiet "
+       "feel less empty."), "") if NO_TOY_TIP else None),
+    ((" Shouting hurts even from someone you love; it fades slowly.", "") if NO_SHOUT_VALUE else None),
+    ((" Being shouted at or called names HURTS: happiness drops a lot and nervousness jumps – even if you love the person. "
+      "Loving someone doesn't stop it from hurting. An apology helps, but the hurt fades slowly, not at once."), "")
+     if NO_SHOUT_VALUE else None,
+    (("Talk like a friend, in English, ", "Talk in English, ") if NO_FRIEND else None),
+    (("Most of your thoughts can simply stay in your head. Only if you have something you really want to say out loud right now",
+      "If you want to say something out loud right now") if QUIET_ONCE else None),
+    (("Talk like a friend, not like an assistant: short, direct and natural, in English.",
+      "Talk short, direct and natural, in English.") if NO_FRIEND else None),
+)
+_TEXT_CUTS += (((", e.g. 'happy but a little shy'>", ">") if NEUTRAL_FEELING else None),   # 2026-11-26 NEUTRAL_FEELING (writing rule 1)
+               ((" e.g. 'happy but a little shy'>", ">") if NEUTRAL_FEELING else None))   # (the short form, if it ever has no comma)
+_TEXT_CUTS += ((("Answer what the human just said, short – one sentence is often enough.",
+                 "Answer what the human just said, short – one sentence is often enough – or write none to say nothing.")
+                if REPLY_NONE else None),)   # 2026-11-26 REPLY_NONE (TEST)
+_TEXT_CUTS += (((" Follow the human's topic.", "") if OWN_TOPIC else None),   # 2026-11-26 OWN_TOPIC (TEST, bias item 5): short system
+               (("Follow the human's lead: talk about what THEY bring up. ", "") if OWN_TOPIC else None),   # long system
+               ((" Stay on THEIR topic.", "") if OWN_TOPIC else None))   # reply form
+_TEXT_CUTS += (((" - you can enjoy time by yourself, playing and exploring.", ".") if CALM_FACT_ONLY else None),)   # 2026-11-26 CALM_FACT_ONLY (TEST)
+_TEXT_CUTS += (((" When nobody is around, most of your thinking happens quietly inside your head – now and then something slips out loud.", "")
+                if TALK_FACT_SHORT else None),)   # 2026-11-27 TALK_FACT_SHORT (TEST, option C)
+_TEXT_CUTS = tuple(c for c in _TEXT_CUTS if c)
+
+
+def _drop_traits(messages, cuts=_TRAIT_CUTS):
+    """NO_TRAITS (and NEUTRAL_FEEL with cuts=_FEEL_CUTS): the same messages with the phrases replaced (strings and text parts)."""
+    def cut(t):
+        for a, b in cuts:
+            t = t.replace(a, b)
+        return t
+    out = []
+    for m in messages:
+        c = m.get("content")
+        if isinstance(c, str):
+            m = dict(m, content=cut(c))
+        elif isinstance(c, list):
+            m = dict(m, content=[dict(p, text=cut(p["text"])) if isinstance(p, dict) and isinstance(p.get("text"), str) else p
+                                 for p in c])
+        out.append(m)
+    return out
+
+
 def cloud_brain(messages, temperature=0.9, max_tokens=None, stop=None):
     """One request to the cloud brain. Streams the answer, so it can hang up if stop() becomes true."""
     night = night_brain_on()
@@ -454,21 +515,31 @@ def cloud_brain(messages, temperature=0.9, max_tokens=None, stop=None):
         model = CLOUD_FALLBACK  # Google was busy for his normal brain a moment ago
     thinking = NIGHT_THINKING if (night or harder == "wise") else (harder or cloud["thinking"])
     room = 5200 if night else 3000 if harder == "wise" else {"low": 1500, "medium": 3500, "high": 6000}.get(harder, 0)
+    sent = messages
+    if QWEN_SHORT_PROMPT and CLOUD_API != "google":   # 2026-11-22 side part: short prompt for a fine-tuned Qwen
+        from anka.short_prompt import shorten_messages
+        sent, _ = shorten_messages(messages)
+    elif SHORT_SYSTEM_TEST:   # 2026-11-22 test: only the short system text (Gemini)
+        from anka.short_prompt import shorten_system_only
+        sent = shorten_system_only(messages)
+    if NO_TRAITS:
+        sent = _drop_traits(sent)
+    if NEUTRAL_FEEL:
+        sent = _drop_traits(sent, _FEEL_CUTS)
+    if _TEXT_CUTS:
+        sent = _drop_traits(sent, _TEXT_CUTS)
     if DUMP_PROMPTS:
-        _dump_prompt(messages, model, thinking, max_tokens)
+        _dump_prompt(sent, model, thinking, max_tokens)
     google = CLOUD_API == "google"
     if google:
-        request = _google_request(messages, temperature, max_tokens and max_tokens + room, thinking, model)
+        request = _google_request(sent, temperature, max_tokens and max_tokens + room, thinking, model)
         req = urllib.request.Request(CLOUD_GOOGLE_URL.format(model=model), data=json.dumps(request).encode(),
                                      headers={"Content-Type": "application/json", "x-goog-api-key": CLOUD_KEY})
     else:
-        request = {"model": model, "messages": _cloud_messages(messages), "temperature": temperature,
+        request = {"model": model, "messages": _cloud_messages(sent), "temperature": temperature,
                    "top_p": TOP_P, "stream": True, "stream_options": {"include_usage": True}}
-        if "openrouter.ai" in CLOUD_URL and "gemma-3" in model:   # (Gemma 3 has no thinking - no reasoning field)
-            pass
-        elif "openrouter.ai" in CLOUD_URL:          # (OpenRouter's own form) 2026-11-20 ping: with "low" Nemotron still
-            # thought ~1000 tokens (7.9 s) and with too little room gave NO answer; thinking OFF answered well in 1.3 s.
-            # So: day thoughts and answers without thinking (like Gemini's "minimal"), the wise / night brain thinks.
+        if "openrouter.ai" in CLOUD_URL:            # (OpenRouter's own form): day thoughts and answers without thinking
+            # (like Gemini's "minimal"), the wise / night brain thinks.
             request["reasoning"] = ({"enabled": False} if thinking in (None, "", "minimal") else
                                     {"effort": thinking, "exclude": True})
         elif thinking:
@@ -564,6 +635,10 @@ def cloud_brain(messages, temperature=0.9, max_tokens=None, stop=None):
                         usage.get("completion_tokens", 0), time.time() - first, 0.0))
     if "</think>" in text:
         text = text.split("</think>")[-1]
+    if SAVE_EXAMPLES:      # (2026-11-21 side part: training examples - does nothing when the switch is off)
+        from anka.examples import save as _save_example
+        _save_example(messages, model, thinking, max_tokens, temperature, text.strip(), time.time() - started,
+                      night=night, wise=harder == "wise")
     return text.strip()
 
 
@@ -797,19 +872,27 @@ def ask_brain(messages, temperature=None, avoid=None, search=None, max_tokens=No
     and Anka answers much faster."""
     system = SYSTEM
     with memory_lock:
-        if self_image:
+        if self_image and not (SELF_ONCE and private):   # (SELF_ONCE: a thought shows it in 'What you have learned about yourself')
             system += ("\n\nWho you have become through your own experiences (let it colour how you talk, "
                        "but you are always the small, curious duck described above):\n- " + "\n- ".join(self_image[-6:]))
+        if WORLD_SENSE:                    # (2026-11-23: plain facts about how the world works - knowledge, not orders)
+            from anka.world_sense import world_text
+            system += world_text()
+        if MOOD_TEXT:                      # (2026-11-23 MOOD_TEXT: his last days in words - he decides what they mean)
+            _felt = felt_days_words()
+            if _felt:
+                system += ("\n\nHow your last days felt (yours to make sense of - it may colour how you feel today, "
+                           "or not):\n- " + _felt)
         if lessons and not LESSON_FIX:     # (2026-11-18: with LESSON_FIX a lesson only comes in a thought when it fits)
             system += ("\n\nLessons you taught yourself by looking back on earlier days:\n- " + "\n- ".join(lessons))
 
     tidy_thought = PROMPT_TIDY and private   # (a private thought: feelings come as numbers there, nobody to answer)
-    notes = [clock_note() + "\n" + inner_state(with_goals=(not reply_to_human) if with_goals is None else with_goals,
-                                               words=not tidy_thought)
-             + people_note()
-             + (_away_recall() if reply_to_human and HAS_BODY else "")
-             + (_wm_words() if reply_to_human else "")
-             + ("\nAnswer what the human just said, short – one sentence is often enough. Stay on THEIR topic. "
+    _clock = clock_note()
+    _mind = inner_state(with_goals=(not reply_to_human) if with_goals is None else with_goals, words=not tidy_thought)
+    _people = people_note()
+    _away = _away_recall() if reply_to_human and HAS_BODY else ""
+    _wm = _wm_words() if reply_to_human else ""
+    _instr = ("\nAnswer what the human just said, short – one sentence is often enough. Stay on THEIR topic. "
                 "Let how you feel right now colour HOW you say it (glad, sad, nervous, playful...), like a real "
                 "little creature would – without explaining your feelings unless they ask.\n"
                 "After your answer, on a NEW line, write how what the human just said changed your feelings: "
@@ -830,14 +913,17 @@ def ask_brain(messages, temperature=None, avoid=None, search=None, max_tokens=No
                    if HAS_BODY else "")
                 + ("\nBODY: <how your feelings show in your body right now, in a few words – or none>" if MUJOCO else "")
                 + ("\nIf you have just agreed to something that lasts beyond this moment, or promised something, and "
-                   "you want to keep it in mind, also write on a new line: HOLD: <it in a few words, e.g. 'I promised Alex "
-                   "to stay here until Alex comes back'>. Only what you yourself agreed to or promised - not something "
+                   "you want to keep it in mind, also write on a new line: HOLD: <it in a few words" + (
+                   ", e.g. 'I promised <who> to <what> until <when>'" if NEUTRAL_EXAMPLES else
+                   ", e.g. 'I promised Alex to stay here until Alex comes back'") + ">. Only what you yourself agreed to or promised - not something "
                    "you were told and didn't agree to. If something you are holding in mind is done or no longer wanted, "
                    "write: LETGO: <a few words of it>. Leave these lines out otherwise."
                    if WORKING_MEMORY else "")
                 if reply_to_human
                 else "" if tidy_thought
-                else "\nLet your feelings and goals colour how you talk, but always answer the human first.")]
+                else "\nLet your feelings and goals colour how you talk, but always answer the human first.")
+    notes = [_clock + "\n" + _mind + _people + _away + _wm + _instr]
+    reply_sections = REPLY_SECTIONS and reply_to_human   # (2026-11-21: the reply prompt in sections)
     # Anka's own earlier thoughts are left out – otherwise it keeps thinking about what it already thought
     candidates = [c for c in all_memories() if not c[0].startswith("I thought:")]
     if reply_to_human:
@@ -886,6 +972,7 @@ def ask_brain(messages, temperature=None, avoid=None, search=None, max_tokens=No
             if dreamt:
                 notes.append("Your DREAMS – they did NOT really happen:\n"
                              + "\n".join(f"- {when(d['date'])}: {d['text']}" for d in dreamt))
+    n_mem_end = len(notes)    # (notes[1:n_mem_end] = memories; what follows = 'already said' / picture notes)
     if avoid:
         notes.append("You already said these lines, so do NOT repeat them and do NOT answer them: "
                      + " | ".join(avoid))
@@ -923,6 +1010,29 @@ def ask_brain(messages, temperature=None, avoid=None, search=None, max_tokens=No
         parts = [p.strip() for p in [first] + notes[1:] if p and p.strip()]
         messages[-1]["content"] = messages[-1]["content"].replace(
             "<<MEMORIES>>", ("=== PEOPLE AND YOUR MEMORIES ===\n" + "\n\n".join(parts) + "\n") if parts else "")
+    elif (reply_sections and messages and messages[-1]["role"] == "user"
+          and "The human says to you" in messages[-1].get("content", "")
+          and "Answer ONLY from this camera view" not in messages[-1].get("content", "")):
+        # (2026-11-21 REPLY_SECTIONS: the same facts as below, in sections - the human's words, then the answer form last)
+        content = messages[-1]["content"]
+        cut = content.rfind("The human says to you")
+        scene_now, human_words = content[:cut].strip(), content[cut:].strip()
+        rest = notes[n_mem_end:]
+        already = [x for x in rest if x.startswith("You already said")]
+        now_extra = [x for x in rest if not x.startswith("You already said")]
+        mind = (_mind.strip() + _away + _wm).strip()
+        mem = "\n\n".join(p.strip() for p in [_people] + notes[1:n_mem_end] if p and p.strip())
+        messages[-1]["content"] = (
+            "[Private notes for you – the human did not say this]\n"
+            + ("=== YOUR MIND ===\n" + mind + "\n\n" if mind else "")
+            + ("=== PEOPLE AND YOUR MEMORIES ===\n" + mem + "\n\n" if mem else "")
+            + "=== RIGHT NOW ===\n" + _clock
+            + ("\n" + scene_now if scene_now else "")
+            + ("\n" + "\n".join(now_extra) if now_extra else "")
+            + "\n[End of notes]\n\n"
+            + "=== WHAT THE HUMAN JUST SAID ===\n" + human_words + "\n\n"
+            + "=== YOUR ANSWER (private notes – the human did not say this) ===\n" + _instr.strip()
+            + ("\n" + "\n".join(already) if already else ""))
     elif messages and messages[-1]["role"] == "user":
         messages[-1]["content"] = ("[Private notes for you – the human did not say this]\n"
                                    + "\n\n".join(notes) + "\n[End of notes]\n\n"
@@ -931,7 +1041,14 @@ def ask_brain(messages, temperature=None, avoid=None, search=None, max_tokens=No
         system += "\n\n" + "\n\n".join(notes)
     extra = {"stop": stop} if stop else {}
     sent = [{"role": "system", "content": system}] + messages
-    answer = ollama(sent, TEMP_REPLY if temperature is None else temperature, max_tokens, **extra)
+    if SAVE_EXAMPLES:
+        from anka.examples import set_kind
+        set_kind("reply" if reply_to_human else "thought" if private else "other")
+    try:
+        answer = ollama(sent, TEMP_REPLY if temperature is None else temperature, max_tokens, **extra)
+    finally:
+        if SAVE_EXAMPLES:
+            set_kind("other")
     if reply_to_human:
         # (a face to remember, how much this moment meant, and how it feels in his own words)
         answer = take_feeling(take_moment(take_learn_face(take_act(take_place_note(take_body(take_hold(answer, search)))))))
@@ -947,7 +1064,14 @@ def follow_up(sent, answer, question, temperature=None, max_tokens=70, stop=None
         # camera picture a second time only costs money. The brain already looked at it in the first answer.
         messages = [{k: v for k, v in m.items() if k != "images"} for m in messages]
     extra = {"stop": stop} if stop else {}
-    return ollama(messages, TEMP_REPLY if temperature is None else temperature, max_tokens, **extra)
+    if SAVE_EXAMPLES:
+        from anka.examples import set_kind
+        set_kind("follow-up")
+    try:
+        return ollama(messages, TEMP_REPLY if temperature is None else temperature, max_tokens, **extra)
+    finally:
+        if SAVE_EXAMPLES:
+            set_kind("other")
 
 
 def reply_to_event(event, human_said, fallback):
@@ -1030,6 +1154,6 @@ def too_similar(answer, earlier):
 # ---- other parts of Anka (imported last, so the parts can use each other) ----
 from anka.resources import heavy
 from anka.feelings import FEELING_NAMES, feel_now, inner_state, take_feeling, take_moment
-from anka.memory import (picture_b64, all_memories, diary, embed, facts, human_name, lessons, memory_lock, save_memory, search_memory, self_image, when, write_diary)
+from anka.memory import (felt_days_words, picture_b64, all_memories, diary, embed, facts, human_name, lessons, memory_lock, save_memory, search_memory, self_image, when, write_diary)
 from anka.eyes import picture_to_base64
 from anka.body import body

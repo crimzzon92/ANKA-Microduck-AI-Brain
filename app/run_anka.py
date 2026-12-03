@@ -29,6 +29,7 @@ from datetime import date, datetime
 import numpy as np
 
 from settings import (BRAIN, BRAIN_NAME, CLOUD_KEY, FEELING_VECTOR_FILE, KOKORO_VOICE, MEMORY_FILE, NAME, ROOM_MAP_FILE, SIM, SIM_LOG_FILE, VECTOR_FILE, VOICE_PITCH)
+import settings as _settings
 from settings import (BODY, FROZEN_FEELINGS, LIFE, MUJOCO, NIGHT_CLOUD_BRAIN, RUN_CONDITION, RUN_NAME, SCENARIO, SET_FEELINGS, SIM_SCRIPT)
 from anka.trace import trace
 from anka.shared import S, cv2, timings
@@ -49,7 +50,7 @@ def keep_test_log(started):
     """Keeps a copy of this test's log (and the map of his walk) in test_logs/, named by when the test started –
     the normal files are overwritten by the next test."""
     import shutil
-    folder = os.path.join(os.path.dirname(SIM_LOG_FILE), "test_logs")
+    folder = os.path.dirname(os.path.dirname(SIM_LOG_FILE))   # test_logs/ (the log itself lives in test_logs/latest/)
     try:
         os.makedirs(folder, exist_ok=True)
         stamp = started.strftime("%Y-%m-%d_%H%M")
@@ -154,12 +155,17 @@ if __name__ == "__main__":
               life_day=len(life_days) + 1 if LIFE else None, frozen_feelings=FROZEN_FEELINGS,
               set_feelings=SET_FEELINGS, brain=BRAIN_NAME, night_brain=NIGHT_CLOUD_BRAIN,
               body="mujoco" if MUJOCO else "2d" if BODY else None, script_seconds=SIM_SCRIPT[-1][0],
-              args=sys.argv[1:])
+              args=sys.argv[1:], varied_seed=getattr(_settings, "VARIED_SEED", None),
+              varied_situations=getattr(_settings, "VARIED_PICKED", None), room=getattr(_settings, "ROOM", "home"))
         run_cost = None
         with open(SIM_LOG_FILE, "w", encoding="utf-8") as log:
             sys.stdout = Tee(sys.__stdout__, log)
             started = datetime.now()
             print(f"🎬 Simulation started {datetime.now():%Y-%m-%d %H:%M}  (brain: {BRAIN_NAME}" + (f", reserve: {BRAIN})" if CLOUD_KEY else ")"))
+            if getattr(_settings, "VARIED_SEED", None) is not None:   # (2026-11-22: the varied day's seed + situations in the log too)
+                print(f"🎲 varied day, seed {_settings.VARIED_SEED}: {', '.join(_settings.VARIED_PICKED)}")
+            if getattr(_settings, "ROOM", "home") != "home":
+                print(f"🏠 room: {_settings.ROOM}")
             try:
                 main()
                 t, a = timings["thought"], timings["reply"]

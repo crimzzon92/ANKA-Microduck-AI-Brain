@@ -60,6 +60,29 @@ def _landmarks():
 
 
 LANDMARKS = _landmarks()
+
+try:      # TALL_SEEN (2026-12-01, TEST): a tall thing is seen when any part of it is in the picture, not only one point
+    from settings import TALL_SEEN
+except Exception:
+    TALL_SEEN = False
+
+
+def _spans():
+    """How high each tall thing reaches: (bottom, top) in metres above the floor (from room_layout / furniture.py)."""
+    out = {}
+    for name in ("sofa", "table", "bookshelf"):
+        if name in R.FURNITURE:
+            out[name] = (0.0, R.FURNITURE[name][4] / 100.0)
+    if "door" in R.WALL_THINGS:
+        out["door"] = (0.0, 2.0)                  # door leaf 0 - 2.0 m
+    if "window" in R.WALL_THINGS:
+        out["window"] = (0.9, 1.7)                # window glass 0.9 - 1.7 m (furniture.py window())
+    out["guitar"] = (0.0, 0.68)                   # stands on the floor, headstock top 0.68 m
+    return out
+
+
+SPANS = _spans()
+MIN_SEEN_PART = 0.05      # m: at least this much of its height must be in the picture to count as seen
 THING_HEIGHT = {"ball": 0.035, "sock": 0.01, "guitar": 0.45, "cup": 0.80}   # how high up each small thing is
 
 
@@ -117,11 +140,23 @@ def detect(x, y, heading_deg, cam_yaw_deg=0.0, cam_pitch_deg=0.0, ball_at=None, 
         bearing = _wrap(math.degrees(math.atan2(dy, dx)) - cam)
         if abs(bearing) > FOV_H / 2 - 1.0:
             continue
-        elevation = math.degrees(math.atan2(top - CAM_H, d))
-        if abs(elevation - cam_pitch_deg) > FOV_V / 2 - 2.0:
-            continue
-        if _hidden(x, y, px, py, top, own):
-            continue
+        if TALL_SEEN and name in SPANS:
+            # TALL_SEEN: which part of its height is inside the picture at this distance (camera CAM_H up, tilted cam_pitch_deg)
+            half = math.radians(FOV_V / 2 - 2.0)
+            low_edge = CAM_H + d * math.tan(max(-1.5, math.radians(cam_pitch_deg) - half))
+            high_edge = CAM_H + d * math.tan(min(1.5, math.radians(cam_pitch_deg) + half))
+            bottom, tall = SPANS[name]
+            part_low, part_high = max(bottom, low_edge), min(tall, high_edge)
+            if part_high - part_low < MIN_SEEN_PART:
+                continue
+            if _hidden(x, y, px, py, part_high, own):     # hidden only by furniture at least as high as the part he can see
+                continue
+        else:
+            elevation = math.degrees(math.atan2(top - CAM_H, d))
+            if abs(elevation - cam_pitch_deg) > FOV_V / 2 - 2.0:
+                continue
+            if _hidden(x, y, px, py, top, own):
+                continue
         seen.append((name, kind, bearing + rng.gauss(0, 2.0), d * rng.gauss(1.0, 0.08 if d < 4 else 0.2)))
     return seen
 

@@ -11,8 +11,7 @@ import urllib.request
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, APP)
-_arg = " ".join(sys.argv[1:])
-sys.argv = [sys.argv[0], "--qwen27b" if "qwen" in _arg else "--gemma4" if "gemma4" in _arg else "--gemma27b" if "gemma" in _arg else "--openrouter"]   # ("qwen" = test Qwen3.8 27B)
+sys.argv = [sys.argv[0], "--qwen27b"]   # (2026-11-23: only Qwen3.8 27B is left on OpenRouter)
 import settings  # noqa: E402
 
 key = settings.CLOUD_KEY
@@ -30,7 +29,7 @@ except Exception as error:
     print(f"⚠️  couldn't read the key's limits: {error}")
 
 picture = None
-for name in ("room_map.png", os.path.join("docs", "anka-avatar.png")):
+for name in (os.path.join("test_logs", "latest", "room_map.png"), os.path.join("docs", "anka-avatar.png")):
     p = os.path.join(APP, name)
     if os.path.exists(p):
         picture = base64.b64encode(open(p, "rb").read()).decode()

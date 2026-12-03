@@ -30,6 +30,24 @@ try:
     from settings import LOOK_FIRST
 except Exception:      # (run on its own, without Anka's settings)
     LOOK_FIRST = False
+try:
+    from settings import ORIENT, HEAR_DIRECTION   # (ORIENT, 2026-11-27 TEST: the orienting reflex - layer 0b)
+except Exception:
+    ORIENT, HEAR_DIRECTION = False, False
+try:
+    from settings import FACE_ON_ARRIVAL   # (2026-12-01 TEST: "walk to" turns him toward the thing when he is already there)
+except Exception:
+    FACE_ON_ARRIVAL = False
+try:
+    from settings import TURN_FIT          # (2026-12-03 TEST: turns stop in time - learned carry, short pulses for small turns)
+except Exception:
+    TURN_FIT = False
+try:
+    from settings import TURN_CORRECT      # (2026-12-03 TEST: one correcting move after a turn that missed)
+except Exception:
+    TURN_CORRECT = False
+TURN_PULSE_MIN, TURN_PULSE_MAX = 0.06, 0.45   # s: TURN_FIT - the shortest / longest pulse for a small turn
+FACE_TURN_MIN = 20.0       # degrees: FACE_ON_ARRIVAL turns him only if the thing is at least this far to the side
 
 try:
     import cv2
@@ -103,7 +121,7 @@ except Exception:
 
 
 # what he remembers about the room - a separate file for the simulator, so a real duck never inherits the simulator's room
-_DUCK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # (~/Downloads/Duck)
+_DUCK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # (the top folder)
 MEMORY_FILE = (os.path.join(_DUCK, "memory", "simulation", "room_memory_sim.json") if "--simulate" in sys.argv
                else os.path.join(_DUCK, "memory", "real", "room_memory.json"))   # his room memory (kept between days)
 os.makedirs(os.path.dirname(MEMORY_FILE), exist_ok=True)
@@ -127,6 +145,9 @@ def _ktrace(kind, **data):
 
 def _wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+HEAD_YAW_MAX = 42.0   # deg: how far his head really turns to the side in the 3D duck (measured: "look left/right" 38-45°)
 
 
 def _metres(d):
@@ -183,6 +204,9 @@ class SimBody:
         self._stop_bg = threading.Event()
         self.sitting = False
         self.stopped_in_row = 0
+        self.oriented = None          # ORIENT: his head last turned toward a voice {who, t, yaw, rel, stopped} (told once)
+        self._orient_stop = None      # ORIENT: who started talking while a walk or turn was going on (the legs stop)
+        self._stopped_by_voice = None # ORIENT: the move that is going on was stopped by that voice
         self.trail = []               # Anka-room coordinates from his odometry
         self._pano = None             # the three-views picture after "look around"
         self._gaze = "straight ahead"
@@ -594,6 +618,16 @@ class SimBody:
         news = self.living.take_news() if self.living else []
         if news:   # his feet's reflexes (living.py) - facts he should know, told once
             lines.append("[While you were thinking: " + "; ".join(news[-3:]) + ".]")
+        oriented = self.orient_words()
+        if oriented:   # ORIENT (2026-11-27): his head turned toward a voice - a fact, told once
+            lines.append(oriented)
+        try:           # ATTENTION (2026-11-28): where he last heard each voice, seen from where he faces now
+            from anka import attention
+            voices = attention.voice_words(self._own_heading())
+            if voices:
+                lines.append(voices)
+        except Exception:
+            pass
         o, s = self.link.odom(), self._start
         if o:
             dx, dy = o[0] - s[0], o[1] - s[1]
@@ -685,7 +719,104 @@ class SimBody:
         return "from somewhere in the room"
 
     def hear(self, name):
-        self.living.heard()          # (his body lifts his head at a voice - see living.py)
+        if not (ORIENT and HEAR_DIRECTION and name in self.people):
+            self.living.heard()      # (his body lifts his head at a voice - see living.py; with ORIENT, orient() does it)
+
+    def orient(self, name):
+        """ORIENT (2026-11-27 TEST, layer 0b): the orienting reflex. Someone starts talking: his head turns toward the
+        voice at once, and a walk or turn that is going on stops (like the depth sensor stopping him - the brain decides
+        what to do next). Attention only: it never chooses where he goes or what he says.
+        The simulator's 'microphone': where the person stands (the test script's spot) and where he REALLY is, with
+        ±15° noise - a real duck needs at least two microphones to know this (HEAR_DIRECTION)."""
+        if not (ORIENT and HEAR_DIRECTION) or name not in self.people or self._halted:
+            return
+        t = self.link.truth()
+        if not t:
+            self.living.heard()
+            return
+        px, py = self.people[name]
+        rel = math.degrees(_wrap(math.atan2(py - t["y"], px - t["x"]) - math.radians(t["heading"])
+                                 + math.radians(random.gauss(0, 15))))
+        yaw = max(-HEAD_YAW_MAX, min(HEAD_YAW_MAX, rel))
+        moving = bool(self.living.acting)
+        if moving:
+            self._orient_stop = name          # the walk/turn loop stops the legs at its next step
+        self.oriented = {"who": name, "t": time.time(), "yaw": yaw, "rel": rel, "stopped": False}  # (set when a walk/turn REALLY stops)
+        self.living.orient(yaw, name, rel)    # the head (and a slightly open beak) turns toward the voice
+        try:
+            from anka import attention        # (ATTENTION 2026-11-28: where the voice came from, in his own frame)
+            attention.heard(name, rel, self._own_heading())
+        except Exception:
+            pass
+        print(f"👂 (orienting reflex: his head turns toward {name}'s voice – about {abs(yaw):.0f}° "
+              f"{'left' if yaw > 0 else 'right'}{', the voice is behind him' if abs(rel) > 110 else ''}"
+              f"{'; he is in the middle of a move' if moving else ''})", flush=True)
+        _ktrace("orient", who=name, head=round(yaw, 1), rel=round(rel, 1), behind=abs(rel) > HEAD_YAW_MAX, moving=moving)
+
+    def _own_heading(self):
+        """Which way he believes he faces, in degrees, in his own step-counting frame (0 = the way he woke up)."""
+        o = self.link.odom()
+        return math.degrees(o[2]) if o else None
+
+    def _person_in(self, a):
+        """A person (or 'the voice') named in an action - for 'turn to Alex' (ATTENTION 2026-11-28)."""
+        try:
+            from anka import attention
+            names = set(self.people) | set(attention._voices)
+            for n in names:
+                if re.search(rf"\b{re.escape(n.lower())}\b", a):
+                    return n
+            if re.search(r"\b(the )?(voice|sound|speaker|person talking)\b", a):
+                return attention.last_voice()
+        except Exception:
+            pass
+        return None
+
+    def _turn_to_voice(self, name, look_only=False):
+        """ATTENTION (2026-11-28): he turns to where he last heard that person's voice (his own sense of direction).
+        'look at Alex' turns only the head if the voice is within what the head can reach."""
+        from anka import attention
+        rel = attention.voice_rel(name, self._own_heading()) if name else None
+        if rel is None:
+            self.did_nothing = True
+            return (f"you don't know which way {name or 'they'} is – you haven't heard {name or 'them'} lately "
+                    "(you can't see people here)"), False
+        if look_only and abs(rel) <= HEAD_YAW_MAX:
+            p = L._rot(LEVEL, rel)
+            self.link.look_at(*p)
+            self._gaze, self._home_point = "left" if rel > 0 else "right", p
+            self._sleep(0.8)
+            return f"turned your head about {abs(rel):.0f}° {'left' if rel > 0 else 'right'}, to where {name}'s voice came from", True
+        if abs(rel) < 10:
+            return f"you are already facing where {name}'s voice came from", True
+        self._last_turned = 0.0
+        res, ok = self._turn(rel)
+        return f"{res} – towards where {name}'s voice came from", ok
+
+    def _voice_stop(self):
+        """ORIENT: did someone start talking while this move goes on? -> who (once), else None."""
+        who = self._orient_stop
+        if who:
+            self._orient_stop = None
+            self._stopped_by_voice = who
+            if self.oriented and self.oriented.get("who") == who:
+                self.oriented["stopped"] = True     # (only now is "your legs stopped" true - a kick approach never stops)
+            print(f"👂 (his legs stopped – {who} started talking)", flush=True)
+            _ktrace("orient_stop", who=who)
+        return who
+
+    def orient_words(self):
+        """ORIENT: the fact for his next body text - told once, while it is fresh."""
+        o = self.oriented
+        if not o or o.get("told") or time.time() - o["t"] > 60:
+            return None
+        o["told"] = True
+        ago = "just now" if time.time() - o["t"] < 10 else f"{int(time.time() - o['t'])} seconds ago"
+        side = "left" if o["yaw"] > 0 else "right"
+        how = (f"about {abs(o['yaw']):.0f}° to your {side}" if abs(o["rel"]) <= HEAD_YAW_MAX else
+               f"as far {side} as it turns – the voice came from {'behind you' if abs(o['rel']) > 110 else 'your ' + side}")
+        return (f"[When {o['who']} started talking ({ago}), your head turned toward the voice ({how})"
+                + (" and your legs stopped" if o.get("stopped") else "") + ".]")
 
     def visible(self):
         return []
@@ -970,6 +1101,7 @@ class SimBody:
             if not a or re.fullmatch(r"(none|nothing|no|wait|stay|stay here|stay still|stay where i am|rest)\b.*", a):
                 return None, True
             self.living.acting = True          # his legs and head belong to the brain's move now
+            self._orient_stop, self._stopped_by_voice = None, None
             try:
                 self.living.before_move()
                 return self._do_move(act, a)
@@ -1007,6 +1139,9 @@ class SimBody:
                   and not re.search(r"\d", a)):
                 thing = self._thing_in(a)
                 result, ok = self._walk_to(thing) if thing else (self._unknown_thing(a), False)
+            elif (ORIENT and re.search(r"\b(turn|look|face)\b", a) and re.search(r"\b(to|towards|toward|at|around)\b", a)
+                  and not re.search(r"\d", a) and not self._thing_in(a) and self._person_in(a)):
+                result, ok = self._turn_to_voice(self._person_in(a), look_only=bool(re.search(r"\blook\b", a)) and not re.search(r"\b(turn|face)\b", a))
             elif re.search(r"\b(turn|look|face)\b", a) and re.search(r"\b(to|towards|toward|at)\b", a) and not re.search(r"\d", a) \
                     and self._thing_in(a):
                 result, ok = self._turn_to(self._thing_in(a))
@@ -1060,6 +1195,8 @@ class SimBody:
             if self._check_fall():
                 why = "you fell over"
                 break
+            if self._voice_stop():
+                break
             if not back:
                 d = self._ahead()
                 stop_before = STOP_BEFORE
@@ -1081,6 +1218,8 @@ class SimBody:
         self.walked += moved
         self._last_moved, self._last_stop = moved, why
         word = "walked backwards" if back else "walked forward"
+        if self._stopped_by_voice:       # ORIENT: not a failed walk - he stopped because someone started talking
+            return f"{word} {_metres(moved)} of the {_metres(dist)} – you stopped when {self._stopped_by_voice} started talking", True
         if why:
             self.stopped_in_row = self.stopped_in_row + 1 if moved < 0.1 else 0
             return f"{word} only {_metres(moved)} of the {_metres(dist)} – {why}", False
@@ -1095,7 +1234,79 @@ class SimBody:
         self._audit_end("turn", math.radians(deg), a0)
         return out
 
+    def _turn_fit_move(self, target):
+        """TURN_FIT (2026-12-03 TEST): turns `target` rad by his own odometry and returns how far he turned.
+        Big turns: he stops when what is left is what his legs carry on after "stop" (self._turn_carry, learned in degrees).
+        Small turns (no bigger than that carry): short pulses at the speed the walking policy needs, each as long as he
+        has learned turns the angle that is left (self._pulse_gain, rad per second of command)."""
+        if not hasattr(self, "_carry_by_side"):
+            # v2 (2026-12-03): learned for each side on its own - turnbench showed his legs carry on further after a right turn
+            self._carry_by_side = {1: TURN_MIN * self._turn_lag, -1: TURN_MIN * self._turn_lag}   # first guess: ~13°
+            self._gain_by_side = {1: TURN_MIN, -1: TURN_MIN}                                     # rad per second of command
+        side = 1 if target > 0 else -1
+        self._turn_carry, self._pulse_gain = self._carry_by_side[side], self._gain_by_side[side]
+        _, _, yaw = self._odom()
+        total, last = 0.0, yaw
+        if abs(target) <= self._turn_carry + math.radians(5):
+            for _ in range(3):
+                remaining = target - total
+                if abs(remaining) < max(math.radians(4), 0.25 * abs(target)):
+                    break
+                p = min(TURN_PULSE_MAX, max(TURN_PULSE_MIN, abs(remaining) / max(self._pulse_gain, 0.2)))
+                before = total
+                self.link.move(TURN_VX, 0, math.copysign(TURN_MIN, remaining), seconds=p)
+                self._sleep(p + 0.6)                              # the command, then the legs settle
+                now = self._odom()[2]
+                total += _wrap(now - last)
+                last = now
+                got = (total - before) * math.copysign(1.0, remaining)
+                self._pulse_gain = min(6.0, max(0.2, 0.6 * self._pulse_gain + 0.4 * max(got, 0.0) / p))
+                self._gain_by_side[side] = self._pulse_gain
+                if self._check_fall() or self._voice_stop():
+                    break
+            self.link.stop()
+            return total
+        end = time.time() + abs(target) / math.radians(25.0) + 4.0
+        stopped_at = None
+        while time.time() < end:
+            remaining = target - total
+            if abs(remaining) < max(math.radians(3), self._turn_carry):
+                stopped_at = total
+                break
+            rate = math.copysign(min(TURN_SPEED, max(TURN_MIN, abs(remaining) * 2.0)), remaining)
+            self.link.move(TURN_VX, 0, rate, seconds=0.3)
+            self._sleep(0.05)
+            now = self._odom()[2]
+            total += _wrap(now - last)
+            last = now
+            if self._check_fall():
+                break
+            if self._voice_stop():
+                stopped_at = None
+                break
+        self.link.stop()
+        self._sleep(0.5)
+        total += _wrap(self._odom()[2] - last)
+        if stopped_at is not None:
+            carry = abs(total - stopped_at)
+            self._turn_carry = min(math.radians(60), max(math.radians(2), 0.6 * self._turn_carry + 0.4 * carry))
+            self._carry_by_side[side] = self._turn_carry
+        return total
+
     def _turn_raw(self, deg):
+        if TURN_FIT:
+            target = math.radians(deg)
+            total = self._turn_fit_move(target)
+            miss = target - total
+            if (TURN_CORRECT and abs(miss) > max(math.radians(6), 0.15 * abs(target))
+                    and not self._stopped_by_voice and not self._check_fall()):
+                # TURN_CORRECT (2026-12-03 TEST): one correcting move by his own sense of direction
+                self._turn_corrections = getattr(self, "_turn_corrections", 0) + 1
+                fixed = self._turn_fit_move(miss)
+                _ktrace("turn_correct", asked=round(deg, 1), first=round(math.degrees(total), 1),
+                        fix=round(math.degrees(fixed), 1))
+                total += fixed
+            return self._turn_words(deg, total)
         _, _, yaw = self._odom()
         total, last, target = 0.0, yaw, math.radians(deg)
         end = time.time() + abs(deg) / 25.0 + 4.0
@@ -1115,6 +1326,9 @@ class SimBody:
             last = now
             if self._check_fall():
                 break
+            if self._voice_stop():
+                stopped_at = None
+                break
         self.link.stop()
         self._sleep(0.5)
         total += _wrap(self._odom()[2] - last)
@@ -1125,6 +1339,22 @@ class SimBody:
         self._last_turned = shown
         if self._check_fall():
             return "you fell over while turning", False
+        if self._stopped_by_voice:
+            return (f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}° of the {abs(deg):.0f}° – "
+                    f"you stopped when {self._stopped_by_voice} started talking"), True
+        if abs(shown - deg) > max(10.0, abs(deg) * 0.25):
+            return f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}° (you meant {abs(deg):.0f}°)", False
+        return f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}°", True
+
+    def _turn_words(self, deg, total):
+        """What he is told after a turn (the same words as the old turn)."""
+        shown = math.degrees(total)
+        self._last_turned = shown
+        if self._check_fall():
+            return "you fell over while turning", False
+        if self._stopped_by_voice:
+            return (f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}° of the {abs(deg):.0f}° – "
+                    f"you stopped when {self._stopped_by_voice} started talking"), True
         if abs(shown - deg) > max(10.0, abs(deg) * 0.25):
             return f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}° (you meant {abs(deg):.0f}°)", False
         return f"turned {'left' if shown > 0 else 'right'} about {abs(shown):.0f}°", True
@@ -1151,6 +1381,9 @@ class SimBody:
         arrived / blocked / fell / far / lost."""
         first_turn, walked, why, blocked, looked = None, 0.0, "far", 0, 0
         for _ in range(MAX_SEGMENTS):
+            if self._stopped_by_voice or self._voice_stop():
+                why = "voice"
+                break
             self._sense(force=True)
             goal = goal_fn()
             if goal is None or self.mind.pose() is None:
@@ -1182,12 +1415,18 @@ class SimBody:
                 self._last_turned = 0.0
                 self._turn(rel1)
                 first_turn = self._last_turned if first_turn is None else first_turn
+            if self._stopped_by_voice:
+                why = "voice"
+                break
             if self._check_fall():
                 why = "fell"
                 break
             self._last_moved, self._last_stop = 0.0, None
             self._walk(length, False, name)
             walked += self._last_moved
+            if self._stopped_by_voice:
+                why = "voice"
+                break
             if self._check_fall():
                 why = "fell"
                 break
@@ -1230,8 +1469,25 @@ class SimBody:
         self._sense(force=True)
         if why == "fell":
             return f"{text} – you fell over on the way", False
+        if why == "voice":
+            return f"{text} towards {label} – you stopped when {self._stopped_by_voice} started talking", True
         if why == "blocked":
             return f"{text} towards {label} – but something keeps blocking your way: {self.depth_words()}", False
+        if FACE_ON_ARRIVAL and why == "arrived" and self._visible_name(name, 1.0) is None:
+            # FACE_ON_ARRIVAL (2026-12-01 TEST): close enough by his map, but it is not in his picture - turn toward where his map says it is
+            pos = self.mind.pos_of(name)
+            rel = self.mind.from_me(pos)[1] if pos is not None else 0.0
+            if abs(rel) >= FACE_TURN_MIN:
+                self._last_turned = 0.0
+                self._turn(rel)
+                turned = f"turned {'left' if self._last_turned > 0 else 'right'} about {abs(self._last_turned):.0f}°"
+                text = turned if text == "stayed where you were" else f"{text} and {turned}"
+                _ktrace("face_on_arrival", thing=name, rel=round(rel, 1), turned=round(self._last_turned, 1))
+                self._sense(force=True)
+                if self._check_fall():
+                    return f"{text} – you fell over while turning", False
+                if self._stopped_by_voice:
+                    return f"{text} towards {label} – you stopped when {self._stopped_by_voice} started talking", True
         seen = self._visible_name(name, 1.5)
         if why == "far":
             pos = self.mind.pos_of(name)
@@ -1283,6 +1539,8 @@ class SimBody:
             first = f"looked left and right from where you stand – no {name} in sight; then "
         text, why = self._go(lambda: self.mind.pos_of(near), STOP_AT.get(near, 0.45), f"the {near}")
         text = first + f"went to look {place['where']}, where the {name} was last time: {text}"
+        if why == "voice":
+            return text + f" – you stopped when {self._stopped_by_voice} started talking", True
         if why in ("fell", "blocked", "lost"):
             return text + f" – but you didn't get there ({why})", False
         self._sense(force=True)
@@ -1314,6 +1572,8 @@ class SimBody:
             return f"you don't know of any unexplored places nearby ({self.mind.floor_words()})", False
         (gx, gy), d, rel = f
         text, why = self._go(lambda: (gx, gy), 0.3, "the unexplored place")
+        if why == "voice":
+            return f"{text} towards the nearest place you haven't explored – you stopped when {self._stopped_by_voice} started talking", True
         if why in ("fell", "blocked", "lost"):
             return f"{text} towards the nearest place you haven't explored – but you didn't get there ({why})", False
         res, ok = self._look_around()

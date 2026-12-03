@@ -251,10 +251,10 @@ anything; it only moves the head, the body pose, the beak and small foot turns. 
 4. Afterwards the log, map and thought trace are in `test_logs/`. The end of the log has a report on his body: how still he stood, his map error, kicks, sounds, emotions.
 
 Small test programs, to run with the simulator on and Anka off:
-- `tools/Anka walktest.command`
-- `tools/Anka turntest.command`
-- `tools/Anka headtest.command`
-- `tools/Anka kick test.command`
+- `tools/one-off/Anka walktest.command`
+- `tools/one-off/Anka turntest.command`
+- `tools/one-off/Anka headtest.command`
+- `tools/one-off/Anka kick test.command`
 
 Every file in `tools/` is explained in [tools/README.md](../tools/README.md).
 
@@ -280,12 +280,15 @@ python tools/score_run.py --compare       # every scenario × condition: mean (l
 python tools/score_run.py --compare shout --since 2026-11-08
 ```
 
-**Suites** run a scenario several times, with and without a feature, and compare. They are all in `tools/`:
-`Anka suite.command <name>` and its shortcuts:
+**Suites** run a scenario several times, with and without a feature, and compare. `tools/Anka suite.command <name>`
+runs any of them. The main ones are in the start menu and in `tools/`; the single experiments have their shortcut in
+`tools/one-off/`:
 
 | Suite | Compares |
 |---|---|
+| (none) – baseline | Alone, cup, sock and shout, 3 runs each |
 | `quick` | One run of each scenario |
+| `nowlife` | How is he now: two 3-day lives with everything on, against two without attention (`--no-orient`) |
 | `feelings` | Normal vs frozen feelings |
 | `lonely` | Loneliness held high vs low |
 | `echo` | With vs without slowly fading feelings |
@@ -294,11 +297,12 @@ python tools/score_run.py --compare shout --since 2026-11-08
 | `transfer` / `balltransfer` | Experience vs a fresh life |
 | `wise` | With vs without the wiser brain |
 | `mood` / `moodlife` | With vs without feelings colouring memory |
-| `urge` / `localurge` | Inner wish in the same answer / from a small local model |
 | `familiar` | Getting to know things over 3 days, with vs without |
 | `lessons` | Lessons as experiences, with vs without, 3 days |
-| `assoc` | Memory search words from a small local model |
 | `restless` | Restlessness, 3 days alone |
+
+**Free 3D checks** (no cloud brain): `tools/Anka 3D - turnbench.command` measures 32 turns against the simulator's
+truth and prints the error per size and side (`test_logs/turnbench_summary.txt`).
 
 Each run costs $0.07–0.25.
 
@@ -319,13 +323,13 @@ Each run costs $0.07–0.25.
 | `CLOUD_FALLBACK` | Another cloud model when Google is busy. |
 | `MEMORY_HALF_DAYS`, `MEMORY_PERMANENT` | How fast memories fade; memories kept forever. |
 | `LAST_WORDS_FOR` | How long the human's last words stay in his thoughts when he is alone. |
-| `URGE_MODE`, `ASSOC_SEARCH` | The small local model experiments (off by default). |
+| Feature switches | Almost every feature has its own switch, mostly `--no-<feature>` on the command line (e.g. `--no-orient`, `--no-turn-fit`). They are listed with a comment in `settings.py`. |
 | `SCENARIOS` | The scripted test days. Write your own here. |
 
 ## 10. What it costs
 
 - **Normal use** with the cloud brain: roughly $0.25 an hour.
-- **A 17-minute 3D test day:** about $0.12 with `gemini-3.5-flash-lite` (the camera picture is sent with every thought).
+- **A 17-minute 3D test day:** about $0.12 with `gemini-3.5-flash-lite`, more with the default `gemini-3-flash-preview`; a 2D sock day about $0.07–0.12 (the camera picture is sent with every thought).
 - **A night:** about $0.02.
 
 The log prints a 💰 line after each simulation with the exact cost.

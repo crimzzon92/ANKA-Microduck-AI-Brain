@@ -1,0 +1,5 @@
+test,date,measure,before_label,before,after_label,after,better
+neutralex,2026-11-24,"Days his self-image held our example line ""I love it when Alex comes home"" (of 8)",with our examples,8,neutral examples,0,lower is better
+talkfree,2026-11-26,Lines he said by himself on a day alone,old talk text,3.5,new talk text,8,aim: in between (0–0.2 on Nov 19)
+lookfirst,2026-11-20,Seconds until he picked up the sock,before,63,looks around first,34,lower is better
+attention,2026-11-28,Times his legs stopped when Alex talked (3D run),deaf while walking,0.5,listens while walking,4,he hears people while walking

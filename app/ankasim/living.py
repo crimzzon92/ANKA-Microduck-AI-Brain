@@ -64,6 +64,15 @@ TURN_TO_GAZE_AFTER = 2.5   # s: looking this far to the side for this long ...
 TURN_TO_GAZE_MIN = 0.45    # rad (~26°) ... and his body turns a little that way (like an animal), at most:
 TURN_TO_GAZE_MAX = 0.35    # rad (~20°) per turn
 TURN_REST = (6.0, 14.0)    # s between two such turns
+# ATTENTION (2026-11-28, the author: turn round to the one who talks - "not every time, but like we humans do"): after his head
+# has turned toward a voice, his feet SOMETIMES turn his body toward it too, further than the small gaze turn. A body
+# design choice like the other leg reflexes (never walking anywhere); the brain can still choose "turn to Alex" himself.
+VOICE_TURN_CHANCE = 0.5    # how often his feet follow a voice his head turned to (decided per voice)
+VOICE_TURN_AFTER = 0.0     # s: ... this long after his head has started toward the voice (0.4 s) his feet start too - a person turns
+                           # while the other is still talking (2026-11-29: with 1.0 s after the head ARRIVED it never happened -
+                           # his answer and its walk came first, 0 of 23 voices)
+VOICE_TURN_MAX = 2.4       # rad (~140°): ... then his body turns toward where the VOICE is (most of the way, at most this much -
+                           # a voice from behind turns him round; 2026-11-29: 79 % of voices came from behind, a 37° turn was too little)
 LEG_TURN_RATE = 1.0        # rad/s (the walking policy ignores slower turns - simbody TURN_MIN 0.9)
 SHUFFLE_CHANCE = 0.12      # a new look sometimes comes with a little shuffle of the feet (turn a bit, turn back)
 SHUFFLE = 0.14             # rad each way
@@ -146,6 +155,8 @@ class Living:
         # the body pose
         self.pose_cur, self.pose_to, self.pose_on = [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], False
         self.heard_t, self.voice_done = 0.0, 0.0
+        self.orient_yaw = None              # ORIENT: which way (degrees, + = left) the voice he just heard came from
+        self.voice_name, self.voice_feet = None, False   # ATTENTION: whose voice, and will his feet follow it this time
         self.legs, self.leg_until, self.side_since, self.look_name = [], 0.0, None, None
         self.turned, self.turns, self.turned_to, self.next_turn = 0.0, 0, [], 0.0
         self.track = {n: deque(maxlen=20) for n in SMALL}
@@ -200,9 +211,19 @@ class Living:
         self.last_move_end = time.time()
         self.look_until = 0.0
         self.next_idle = time.time() + random.uniform(1.0, 3.0)
+        if self.orient_yaw is not None and time.time() - self.heard_t < 8:
+            self.heard_t = time.time()       # ORIENT: a voice came during the move - turn toward it now that it is over
 
     def heard(self):
         self.heard_t = time.time()
+
+    def orient(self, yaw_deg, name=None, rel_deg=None):
+        """ORIENT (2026-11-27 TEST): a voice from yaw_deg (+ = left): the next voice look turns there, not straight ahead.
+        During one of the brain's moves the head belongs to the move - the look comes as soon as the move has stopped."""
+        self.orient_yaw, self.heard_t = float(yaw_deg), time.time()
+        self.voice_name = name
+        self.voice_rel = float(rel_deg) if rel_deg is not None else float(yaw_deg)   # where the voice really is (head may not reach)
+        self.voice_feet = abs(yaw_deg) >= math.degrees(TURN_TO_GAZE_MIN) and random.random() < VOICE_TURN_CHANCE
 
     def set_style(self, text):
         """The brain's BODY line: how his feelings show in his body right now (his own words)."""
@@ -324,10 +345,15 @@ class Living:
             self.following, self.mode = None, "idle"
             self.look_until = 0.0
         # 2. a voice: lift the head towards where faces are, beak a little open
-        if not self.following and self.heard_t > self.voice_done and now - self.heard_t < 1.5:
-            self.voice_done, self.mode = now, "voice"
-            self.glances["looked up at a voice"] += 1
-            self._set_look(now, self._offsets_to(FACE_POINT), random.uniform(2.5, 4.0), mouth=0.25)
+        if self.heard_t > self.voice_done and now - self.heard_t < 1.5 and (not self.following or self.orient_yaw is not None):
+            self.voice_done, self.mode, self.following = now, "voice", None
+            if self.orient_yaw is not None:     # ORIENT: toward where the voice came from - and held a little longer
+                self.glances["turned toward a voice"] += 1
+                self._set_look(now, self._offsets_to(_rot(FACE_POINT, self.orient_yaw)), random.uniform(3.5, 5.0), mouth=0.25)
+                self.orient_yaw = None
+            else:
+                self.glances["looked up at a voice"] += 1
+                self._set_look(now, self._offsets_to(FACE_POINT), random.uniform(2.5, 4.0), mouth=0.25)
         # 3. looking about
         if not self.following and now >= self.look_until:
             self.mode = "idle"
@@ -441,6 +467,22 @@ class Living:
             self._leg_turn(now, a)
             return
         side = self._base().get("head_yaw", 0.0) + self.cur["head_yaw"]
+        vside = self._base().get("head_yaw", 0.0) + self.anchor["head_yaw"]     # where his head is GOING (the voice)
+        if (self.mode == "voice" and self.voice_feet and abs(vside) >= TURN_TO_GAZE_MIN
+                and now - self.look_start >= min(self.travel, 0.4) + VOICE_TURN_AFTER):
+            # ATTENTION: his body turns toward the voice his head turned to (sometimes - see VOICE_TURN_CHANCE)
+            rel = self.voice_rel if self.voice_rel is not None else math.degrees(vside)
+            a = math.copysign(min(VOICE_TURN_MAX, math.radians(abs(rel)) * 0.85), rel)
+            self._leg_turn(now, a)
+            left = max(-50.0, min(50.0, rel - math.degrees(a)))       # where the voice is once his body has turned
+            self._set_look(now, self._offsets_to(_rot(FACE_POINT, left)), random.uniform(2.5, 4.0), mouth=0.25)
+            self.turned, self.turns = self.turned + a, self.turns + 1
+            self.turned_to.append(f"{self.voice_name}'s voice" if self.voice_name else "a voice")
+            self.next_turn = now + random.uniform(*TURN_REST)
+            self.glances["turned his body towards a voice"] += 1
+            self.voice_feet, self.side_since = False, None
+            self.look_until = max(self.look_until, now + 1.5)   # (keeps looking that way a moment after turning)
+            return
         if self.mode in ("idle", "follow") and abs(side) >= TURN_TO_GAZE_MIN and now >= self.next_turn:
             self.side_since = self.side_since or now
             if now - self.side_since >= TURN_TO_GAZE_AFTER:
@@ -585,6 +627,7 @@ class Living:
         return {"body_styles": len(self.styles),"still_between": round(bs / b, 2) if b else None,
                 "longest_still_s": round(max(self.longest_still, self.still_run), 1),
                 "body_turns": self.glances.get("turned his body towards where he looked", 0),
+                "voice_turns": self.glances.get("turned his body towards a voice", 0),
                 "self_moves": sum(self.glances.values())}
 
     def report(self):

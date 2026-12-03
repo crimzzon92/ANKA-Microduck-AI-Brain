@@ -16,5 +16,6 @@ for i in $(seq 1 "$N"); do
     bash "Start everything.command" --scenario "$SCEN" --auto-close || echo "⚠️  run $i ended with an error – going on"
     sleep 5
 done
+echo; echo "📈 Scoring..."; "$HOME/anka-env/bin/python" tools/score_run.py >/dev/null   # (2026-11-28: 3D runs scored too)
 echo; echo "✅ 3D long run done $(date +%H:%M). Logs: test_logs/"
 read -r -p "Press Enter to close this window..."

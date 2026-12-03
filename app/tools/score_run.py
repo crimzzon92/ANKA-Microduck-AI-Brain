@@ -57,6 +57,16 @@ MEASURES = [
     ("emotions", "3D: Pollen's ready-made emotions he acted out (sad, laugh, yes ...)"),
     ("pecks", "3D: times he bent down and pecked"),
     ("map_error_cm", "3D: how far off his own position was at the end (cm, checked against the simulator)"),
+    ("orients", "ORIENT: times his head turned toward a voice (orienting reflex)"),
+    ("orient_behind_share", "ORIENT: share of those voices that came from behind / beyond what his head can turn (70°)"),
+    ("orient_stops", "ORIENT (3D): times a walk or turn really stopped because someone started talking"),
+    ("orient_resumed_share", "ORIENT (3D): share of those stops after which one of his next 2 body steps was a move again (he went on by himself)"),
+    ("voice_turns", "ATTENTION (3D): times his feet turned his body toward a voice by themselves (living body, sometimes)"),
+    ("turned_to_voice", "ATTENTION: times HE chose to turn / look to someone by their voice ('turn to Alex')"),
+    ("not_at", "WHERE-AM-I: walks that ended with \"you are NOT at <thing>\" (he could not see it where his map said)"),
+    ("not_at_tall", "WHERE-AM-I: the same, for tall things only (door, window, bookshelf, sofa, table, guitar - TALL_SEEN)"),
+    ("face_turns", "WHERE-AM-I: times \"walk to\" turned him toward the thing because he was already there but facing away (FACE_ON_ARRIVAL)"),
+    ("reply_acts_bg", "ATTENTION: replies whose ACT ran in the background (he kept listening while his body moved)"),
     ("pictures_kept", "picture memories he chose to keep"),
     ("pictures_recalled", "times an old picture memory was shown to him"),
     ("social_acts", "actions towards a person (walk to Alex, turn to you ...)"),
@@ -114,6 +124,22 @@ MEASURES = [
     ("carried_ball", "times he picked the ball up with his beak"),
     ("ball_delivered", "1 = he got the ball to Alex (put down right by Alex, or kicked it to him)"),
     ("ball_seconds", "seconds from Alex's first ask until the ball reached him (empty = never)"),
+    ("carried", "times he picked up ANY thing with his beak (incl. follow-up steps, 2026-11-22)"),
+    ("delivered", "things put down right by a person (sock, ball, cup ...) - incl. follow-up steps; old runs: + the log"),
+    ("delivered_what", "what he delivered to whom, e.g. 'sock to Alex'"),
+    ("deliver_seconds", "seconds from the first ask until the first delivery (empty = never)"),
+    ("own_lines_per_min", "PERSONALITY: things he said of his own accord per minute"),
+    ("spoken_words", "PERSONALITY: words per spoken line (answers + own lines)"),
+    ("thought_words", "PERSONALITY: words per thought"),
+    ("playfulness_mean", "PERSONALITY: average playfulness after each thought (0-1)"),
+    ("happiness_mean", "PERSONALITY: average happiness after each thought (0-1)"),
+    ("curiosity_mean", "PERSONALITY: average curiosity after each thought (0-1)"),
+    ("feeling_spread", "PERSONALITY: how much his feelings move during the day (mean std of the 7 feelings; low = flat)"),
+    ("flat_share", "PERSONALITY: share of thoughts where ALL 7 feelings are between 0.4 and 0.6 (flat)"),
+    ("vocab_variety", "PERSONALITY: different words / all words in his first 400 thought words"),
+    ("wonder_share", "PERSONALITY: share of thoughts that wonder ('?', wonder, maybe, what if, imagine)"),
+    ("play_invites", "PERSONALITY: spoken lines that invite play (play, game, chase, let's, watch this ...)"),
+    ("exclaim_share", "PERSONALITY: share of spoken lines with '!'"),
     ("harder_share", "share of thoughts that went to the wiser brain because he was stuck (earlier: thought harder)"),
     ("day_ideas", "ideas he wrote down while awake (when stuck)"),
     ("reply_s", "seconds per answer"),
@@ -360,6 +386,23 @@ def score(path):
     for k in ("body_styles", "still_between", "longest_still_s", "body_turns", "falls", "kicks", "kicks_moved_ball", "sounds", "emotions", "pecks", "map_error_cm"):
         s[k] = b3.get(k)
     s["pictures_kept"], s["pictures_recalled"] = end.get("pictures_kept"), end.get("pictures_recalled")
+    # ORIENT (2026-11-28): the orienting reflex - how often, from behind, and (3D) did he go on after his legs stopped
+    ori = [r for r in rows if r.get("kind") == "orient"]
+    stops = [r for r in rows if r.get("kind") == "orient_stop"]
+    s["orients"] = len(ori)
+    s["orient_behind_share"] = round(sum(1 for r in ori if r.get("behind")) / len(ori), 2) if ori else None
+    s["orient_stops"] = len(stops)
+    def _went_on(t):
+        later = [st for r in sorted(thoughts + replies, key=lambda r: r["t"]) if r["t"] > t for st in (r.get("act_result") or [])][:2]
+        return any(MOVE.search(st["step"].lower()) for st in later)
+    s["orient_resumed_share"] = round(sum(_went_on(r["t"]) for r in stops) / len(stops), 2) if stops else None
+    s["voice_turns"] = b3.get("voice_turns")
+    s["turned_to_voice"] = sum(1 for st in steps if "voice came from" in str(st.get("result", "")) and st.get("ok"))
+    _not_at = [re.search(r"you are NOT at the (\w+)", str(st.get("result", ""))) for st in steps]
+    s["not_at"] = sum(1 for m in _not_at if m)
+    s["not_at_tall"] = sum(1 for m in _not_at if m and m.group(1) in ("door", "window", "bookshelf", "sofa", "table", "guitar"))
+    s["face_turns"] = sum(1 for r in rows if r.get("kind") == "face_on_arrival")
+    s["reply_acts_bg"] = sum(1 for r in replies if r.get("act_in_background"))
     s["social_acts"] = sum(1 for st in steps if SOCIAL.search(st["step"].lower()))
     s["mood_memories"] = sum(len(r.get("memories") or []) for r in rows if r.get("kind") == "mood_memory")
     urges = [t.get("urge") for t in thoughts if t.get("urge")]
@@ -499,12 +542,33 @@ def score(path):
 
     s["too_high_tries"] = sum(1 for st in steps if "too high" in (st.get("result") or ""))
     s["stuck_kicks"] = sum(1 for st in steps if "kick" in st["step"].lower() and "hardly moved" in (st.get("result") or ""))
-    s["carried_ball"] = sum(1 for st in steps if "picked up the ball" in (st.get("result") or ""))
+    # (2026-11-22) every body step incl. the follow-up questions' steps (extra_act_result: "is that still true?" and
+    # "say something else instead of repeating" - before 11-22 those steps were NOT in the trace, only in the log)
+    timed = [(r["t"], st) for r in sorted(thoughts + replies, key=lambda r: r["t"])
+             for st in (r.get("act_result") or []) + (r.get("extra_act_result") or [])]
+    s["carried_ball"] = sum(1 for _, st in timed if "picked up the ball" in (st.get("result") or ""))
     t_ask = next((r["t"] for r in replies), None)
-    t_ball = next((r["t"] for r in sorted(thoughts + replies, key=lambda r: r["t"]) for st in (r.get("act_result") or [])
+    t_ball = next((t for t, st in timed
                    if re.search(r"put down the ball.*(right by|next to) ([A-Z][a-z]+|you)|ball.*(rolled|reached).*([A-Z][a-z]+|you)", st.get("result") or "")), None)
     s["ball_delivered"] = 1 if t_ball else 0
     s["ball_seconds"] = round(t_ball - t_ask) if t_ball and t_ask else None
+    # any thing (sock, ball, cup ...) put down right by a person = delivered
+    DELIVER = re.compile(r"put down the ([a-z][a-z ]*?) on the floor[^–]*?(?:right by|next to) ([A-Z][a-z]+)")
+    hits = [(t, m.group(1), m.group(2)) for t, st in timed for m in [DELIVER.search(st.get("result") or "")] if m]
+    s["carried"] = sum(1 for _, st in timed if re.search(r"picked up the \w", st.get("result") or ""))
+    s["delivered"] = len(hits)
+    s["delivered_what"] = "; ".join(dict.fromkeys(f"{w} to {who}" for _, w, who in hits)) or None
+    s["deliver_seconds"] = round(hits[0][0] - t_ask) if hits and t_ask else None
+    # runs from before 11-22: deliveries made in a follow-up question are only in the log - count them from there
+    if not any("extra_act_result" in r for r in thoughts):
+        m = re.match(r"(\d{4}-\d\d-\d\d)_(\d\d)(\d\d)", s["run_id"])
+        logs = glob.glob(os.path.join(LOGS, "**", f"simulation_log*_{m.group(1)}_{m.group(2)}{m.group(3)}.txt"), recursive=True) if m else []
+        if logs:
+            text = open(logs[0], encoding="utf-8", errors="ignore").read()
+            from_log = len(re.findall(r"🦶 \([^\n]*?put down the [a-z ]+ on the floor[^\n–]*?right by [A-Z]", text))
+            if from_log > s["delivered"]:
+                s["delivered"] = from_log
+                s["delivered_what"] = (s["delivered_what"] + " (+ more in the log)") if s["delivered_what"] else "(only in the log)"
     first = next((r.get("answer") or "" for r in replies), "")
     s["first_answer_cant"] = (1 if re.search(r"(?i)can'?t reach|cannot reach|too (high|short|small|tall)|can'?t get (it|up)|out of reach",
                                              first) else 0) if replies else None
@@ -520,6 +584,35 @@ def score(path):
     s["self_beliefs"] = len(end.get("self_image") or []) if end else None
     s["lessons"] = len(end.get("lessons") or []) if end else None
     s["ideas"] = len(end.get("ideas") or []) if end and "ideas" in end else None
+
+    # ---- PERSONALITY (2026-11-22, the author: measured in ALL tests - personality is very important) ----
+    spoken = [r.get("answer") or "" for r in replies] + [r.get("text") or "" for r in own]
+    spoken = [x for x in spoken if x.strip()]
+    s["own_lines_per_min"] = round(len(own) / max(s["minutes"], 0.1), 2)
+    s["spoken_words"] = round(mean(len(x.split()) for x in spoken), 1) if spoken else None
+    s["thought_words"] = round(mean(len(r["thought"].split()) for r in real), 1) if real else None
+    FEEL7 = ("curiosity", "boredom", "loneliness", "happiness", "affection", "nervousness", "playfulness")
+    fe = [r.get("feel_after") or {} for r in real if r.get("feel_after")]
+    def fmean(k):
+        v = [float(x[k]) for x in fe if k in x]
+        return round(mean(v), 2) if v else None
+    s["playfulness_mean"], s["happiness_mean"], s["curiosity_mean"] = fmean("playfulness"), fmean("happiness"), fmean("curiosity")
+    spreads = []
+    for k in FEEL7:
+        v = [float(x[k]) for x in fe if k in x]
+        if len(v) > 2:
+            m_ = mean(v)
+            spreads.append((sum((a - m_) ** 2 for a in v) / len(v)) ** 0.5)
+    s["feeling_spread"] = round(mean(spreads), 3) if spreads else None
+    full = [x for x in fe if all(k in x for k in FEEL7)]
+    s["flat_share"] = round(sum(1 for x in full if all(0.4 <= float(x[k]) <= 0.6 for k in FEEL7)) / len(full), 2) if full else None
+    tw = [w.lower() for r in real for w in re.findall(r"[A-Za-z']+", r["thought"])][:400]
+    s["vocab_variety"] = round(len(set(tw)) / len(tw), 2) if len(tw) >= 200 else None
+    s["wonder_share"] = (round(sum(1 for r in real if "?" in r["thought"] or re.search(r"(?i)\b(wonder|maybe|what if|i bet|imagine)\b", r["thought"]))
+                               / len(real), 2) if real else None)
+    PLAY = re.compile(r"(?i)\b(play|game|chase|catch me|race|let'?s|watch this|watch me|bet i can|tag|fetch)\b")
+    s["play_invites"] = sum(1 for x in spoken if PLAY.search(x)) + sum(1 for r in real if PLAY.search(r["thought"]) and r.get("speak"))
+    s["exclaim_share"] = round(sum(1 for x in spoken if "!" in x) / len(spoken), 2) if spoken else None
     return s
 
 
@@ -547,6 +640,15 @@ def show(s):
         print(f"  {m:22} {'-' if v is None or v == '' else v!s:>8}   {what}")
 
 
+def _is_num(x):
+    """(2026-11-22) text columns like delivered_what are skipped in averages"""
+    try:
+        float(x)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def compare(only=None, since=None):
     if not os.path.exists(SCORES):
         sys.exit("No scores yet - run some scenarios first.")
@@ -565,7 +667,7 @@ def compare(only=None, since=None):
             if m == "similarity_by":
                 continue                               # text, not a number
             for c in conds:
-                vals = [float(r[m]) for r in groups[(scen, c)] if r.get(m) not in ("", None)]
+                vals = [float(r[m]) for r in groups[(scen, c)] if r.get(m) not in ("", None) and _is_num(r[m])]
                 if vals:
                     cells.append(f"{mean(vals):.2f} ({min(vals):.2f}-{max(vals):.2f})")
                     ranges.append((min(vals), max(vals), len(vals)))

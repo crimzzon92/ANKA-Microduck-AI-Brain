@@ -81,6 +81,7 @@ def render(world, x, y, yaw, pitch=0.0, fallen=False, with_depth=False):
     zbuf[below] = (dfloor[below] + 0.03)[:, None]
     boxes = world.solid_boxes()
     room_w, room_h = world.room_size()
+    wx, dy_ = getattr(world, "window_x", 2.0), getattr(world, "door_y", 1.3)   # (2026-11-22: rooms differ)
     yaw_r = math.radians(yaw)
     for c in range(W):
         ang = yaw_r + math.atan((W / 2 - c) / f)
@@ -89,16 +90,16 @@ def render(world, x, y, yaw, pitch=0.0, fallen=False, with_depth=False):
         t, wall, hx, hy = _ray_wall(x, y, dx, dy, room_w, room_h)
         hits = [(t, 0.0, WALL_TOP, WALLS[wall])]
         hits.append((t - 1e-3, 0.0, 0.07, BASEBOARD))
-        if wall == "north" and 1.2 < hx < 2.8:
+        if wall == "north" and wx - 0.8 < hx < wx + 0.8:
             hits.append((t - 2e-3, 0.9, 2.0, WINDOW))
-        if wall == "east" and 0.8 < hy < 1.8:
+        if wall == "east" and dy_ - 0.5 < hy < dy_ + 0.5:
             hits.append((t - 2e-3, 0.0, 2.0, DOOR))
-        if wall == "north" and 1.2 < hx < 2.8:   # window frame
-            if abs(hx - 2.0) < 0.03 or abs(hx - 1.22) < 0.03 or abs(hx - 2.78) < 0.03:
+        if wall == "north" and wx - 0.8 < hx < wx + 0.8:   # window frame
+            if abs(hx - wx) < 0.03 or abs(hx - (wx - 0.78)) < 0.03 or abs(hx - (wx + 0.78)) < 0.03:
                 hits.append((t - 3e-3, 0.9, 2.0, (245, 245, 245)))
             hits.append((t - 3e-3, 1.43, 1.47, (245, 245, 245)))
             hits.append((t - 3e-3, 0.88, 0.93, (245, 245, 245)))
-        if wall == "east" and 1.55 < hy < 1.62:   # door handle
+        if wall == "east" and dy_ + 0.25 < hy < dy_ + 0.32:   # door handle
             hits.append((t - 3e-3, 0.95, 1.0, (60, 190, 220)))
         for (x1, y1, x2, y2, z0, z1, colour, name) in boxes:
             r = _ray_box(x, y, dx, dy, x1, y1, x2, y2)
@@ -255,6 +256,7 @@ def depth_sensor(world, x, y, yaw, pitch=0.0):
     boxes = world.solid_boxes()
     sprites = [s for s in world.sprites() if s["kind"] != "flat"]
     room_w, room_h = world.room_size()
+    wx, dy_ = getattr(world, "window_x", 2.0), getattr(world, "door_y", 1.3)   # (2026-11-22: rooms differ)
     step = TOF_FOV / 8
 
     def ray(a_deg, p_deg):

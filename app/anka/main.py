@@ -7,7 +7,8 @@ import time
 import types
 from datetime import date, datetime
 
-from settings import (SEARCH_CONVERSATIONS, SIM_SOUND, BRAIN, CLOUD_BRAIN, CLOUD_KEY, CONVERSATION_MEMORY, HANDS_FREE, HAS_BODY, HEAR_WITH_CLOUD, MAX_CONVERSATIONS, NAME, OWN_LINES_MEMORY, SHORT_OUTPUT, SIM)
+from settings import (SEARCH_CONVERSATIONS, SIM_SOUND, BRAIN, CLOUD_BRAIN, CLOUD_KEY, CONVERSATION_MEMORY, HANDS_FREE, HAS_BODY, HEAR_WITH_CLOUD, MAX_CONVERSATIONS, NAME, OWN_LINES_MEMORY, SHORT_OUTPUT, SIM, REPLY_NONE)
+from settings import LISTEN_WHILE_ACTING
 from anka.shared import (S, answering, awake, cv2, heard, listening, state, timings, to_remember, unsure_words, wake, wants_to_say)
 
 
@@ -59,8 +60,6 @@ def main():
     state["woke_up"] = time.time()
     thinker = threading.Thread(target=think_loop, daemon=True)
     thinker.start()
-    from anka.urge_layer import start as start_feeling_layer
-    start_feeling_layer()     # (2026-11-15: the small local model that turns his feelings into a wish)
 
     try:
         camera = None if SIM else find_camera()
@@ -224,7 +223,8 @@ def main():
                                                   picture=picture)))
                 # Too much like something Anka already said? Try again, a bit wilder.
                 attempts = 0
-                while too_similar(answer, earlier) and attempts < 2:
+                while answer and not (REPLY_NONE and answer.strip().lower().strip("().!") == "none") \
+                    and too_similar(answer, earlier) and attempts < 2:
                     attempts += 1
                     answer = clean(feel_now(ask_brain(messages, temperature=1.0, avoid=earlier[-6:], search=search,
                                                       max_tokens=words, reply_to_human=True, picture=picture)))
@@ -233,6 +233,10 @@ def main():
             except Exception as error:
                 print("Could not reach Ollama:", error)
                 continue
+            said_nothing = False
+            if REPLY_NONE and re.fullmatch(r"\(?\s*none\s*\)?[.!]?", (answer or "").strip(), re.I):
+                print("🦆 (says nothing)")
+                answer, said_nothing = "", True   # (2026-11-26 REPLY_NONE: he chose silence)
 
             # Anka speaks first – everything else (saving, remembering) waits until the voice is going
             timings["reply"].append(time.time() - asked_at)
@@ -242,15 +246,21 @@ def main():
                 say(answer)
                 state["said"] = (state["said"] + [(now, answer)])[-20:]
             reply_act, reply_act_result = state.get("act") or "", None
-            if state.get("act"):
-                reply_act_result = run_act(state.pop("act"))  # he answers first, then his body does what he decided
-            with feelings_lock:
-                feel_after = {k: round(v, 2) for k, v in feelings.items()}
-            trace("reply", human=human_said, tone=tone, answer=answer, act=reply_act, act_result=reply_act_result,
-                  memories=memories_shown(), feel_after=feel_after, seconds=round(timings["reply"][-1], 1))
+            if state.get("act") and LISTEN_WHILE_ACTING:
+                # (ATTENTION 2026-11-28: his body does it in the background - he keeps hearing people while he walks,
+                #  and someone talking can stop the walk. The thought log row is written when the body is done.)
+                start_reply_act(state.pop("act"), dict(human=human_said, tone=tone, answer=answer, said_nothing=said_nothing,
+                                                       memories=memories_shown(), seconds=round(timings["reply"][-1], 1)))
+            else:
+                if state.get("act"):
+                    reply_act_result = run_act(state.pop("act"))  # he answers first, then his body does what he decided
+                with feelings_lock:
+                    feel_after = {k: round(v, 2) for k, v in feelings.items()}
+                trace("reply", human=human_said, tone=tone, answer=answer, said_nothing=said_nothing, act=reply_act, act_result=reply_act_result,
+                      memories=memories_shown(), feel_after=feel_after, seconds=round(timings["reply"][-1], 1))
             conversation += [{"role": "user", "content": f'The human says to you'
                                                          + (f' ({tone})' if tone else '') + f': "{human_said}"'},
-                             {"role": "assistant", "content": answer}]
+                             {"role": "assistant", "content": answer or "(you said nothing)"}]
             conversation = conversation[-CONVERSATION_MEMORY:]
             with memory_lock:
                 speaker, feel, felt = current_speaker(), moment_strength(since=asked_at), strong_feeling(since=asked_at)
@@ -258,7 +268,7 @@ def main():
                 own_feeling = ft[1] if ft[0] >= asked_at and ft[2] == "reply" else None
                 seen = list(dict.fromkeys(state.get("who", []))) + ["someone he doesn't know"] * state.get("strangers", 0)
                 entry = {"date": date.today().isoformat(), "time": datetime.now().isoformat(timespec="seconds"),
-                         "human": human_said, "duck": answer, "feel": feel,
+                         "human": human_said, "duck": answer or "(said nothing)", "feel": feel,
                          **({"felt": felt} if felt else {}),
                          **({"feeling": own_feeling} if own_feeling else {}),
                          **({"who": speaker} if speaker else {}),
@@ -294,6 +304,36 @@ def main():
         save_now()  # everything that changed is on the disk before Anka shuts down
     if S.speech is not None:
         S.speech.wait()  # let "Good night" finish
+
+
+_reply_body = {"thread": None}
+
+
+def start_reply_act(act, info):
+    """ATTENTION (2026-11-28, LISTEN_WHILE_ACTING): a reply's ACT runs in its own thread, so the eyes/ears loop (and the
+    simulator's script) goes on while his body walks. One reply ACT at a time: a new one waits for the last (someone
+    talking stops a walk in the 3D body, so that is short). Thoughts wait while it runs (thinking.should_yield)."""
+    old = _reply_body["thread"]
+    if old is not None and old.is_alive():
+        old.join(timeout=30)
+
+    def go():
+        state["reply_acting"] = True
+        try:
+            result = run_act(act)
+        except Exception as error:
+            result = [{"step": act, "result": f"(problem: {type(error).__name__}: {error})", "ok": False}]
+        finally:
+            state["reply_acting"] = False
+        with feelings_lock:
+            feel_after = {k: round(v, 2) for k, v in feelings.items()}
+        trace("reply", act=act, act_result=result, feel_after=feel_after, act_in_background=True, **info)
+        wake.set()   # (a new thought may come now)
+
+    state["reply_acting"] = True
+    t = threading.Thread(target=go, daemon=True)
+    _reply_body["thread"] = t
+    t.start()
 
 
 # ---- other parts of Anka (imported last, so the parts can use each other) ----

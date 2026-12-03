@@ -14,7 +14,7 @@ from datetime import date, datetime
 import numpy as np
 
 from settings import MOOD_MEMORY, MOOD_QUERY, MOOD_MEMORY_BONUS, MOOD_HIT
-from settings import (MEMORY_PERMANENT, MEMORY_PERMANENT_FEEL, FAMILIAR_NEW_MINUTES, ASSOC_SEARCH, ASSOC_QUERY, ASSOC_HIT)
+from settings import (MEMORY_PERMANENT, MEMORY_PERMANENT_FEEL, FAMILIAR_NEW_MINUTES)
 from settings import (MEMORY_STRENGTH, MEMORY_HALF_DAYS, MEMORY_STRENGTH_BONUS, MEMORY_RECALL_BOOST, MEMORY_OLD_MIN,
                       MAX_CONVERSATIONS)
 from settings import (PICTURE_MEMORY, PICTURE_DIR, MAX_PICTURES, PICTURE_KEEP_WIDTH, HABITUATION, HABIT_FADE, HABIT_STRENGTH, MEMORY_EARLIER_SLOT, MEMORY_RECENT, MEMORY_REPEAT_PENALTY, POPUPS_FOLLOW_THOUGHT, FEELING_BONUS, FEELING_VECTORS, FEELING_VECTOR_FILE, FOLDER, MAX_DIARY, MAX_FACTS, MEMORIES_TO_MIND, MEMORY_AI, MEMORY_FILE, MOOD_BONUS, NAME, OLD_VECTOR_FILE, ROOMS, ROOM_BONUS, SAVE_EVERY, SEARCH_CONVERSATIONS, SEARCH_DIARY, SHORT_OUTPUT, SIM, VECTOR_FILE)
@@ -172,11 +172,55 @@ vectors_changed = threading.Event()
 
 def apply_base_mood():
     """BASE MOOD (2026-11-18): his happiness drifts back towards a resting level that follows his base mood a little."""
-    from settings import BASE_MOOD, BASE_MOOD_PULL, RESTING
-    if not BASE_MOOD or "happiness" not in base_mood:
+    from settings import BASE_MOOD, BASE_MOOD_PULL, RESTING, MOOD_TEXT
+    if not BASE_MOOD or MOOD_TEXT or "happiness" not in base_mood:     # (MOOD_TEXT: words instead of the number)
         return
     rest, speed = RESTING["happiness"]
     RESTING["happiness"] = (round(min(0.7, max(0.3, 0.5 + BASE_MOOD_PULL * (base_mood["happiness"] - 0.5))), 3), speed)
+
+
+def night_felt_day(happiness, loneliness):
+    """MOOD_TEXT (2026-11-23): keep how the day felt (averages), the last MOOD_TEXT_DAYS days."""
+    from settings import MOOD_TEXT_DAYS
+    felt = base_mood.setdefault("felt", [])
+    felt.append({"date": date.today().isoformat(), "happiness": round(happiness, 2), "loneliness": round(loneliness, 2)})
+    del felt[:-MOOD_TEXT_DAYS]
+    save_memory()
+
+
+def set_day_felt(words):
+    """MOOD_OWN_WORDS (2026-11-27): his own words for how today felt, kept with today's entry (made by night_felt_day)."""
+    from settings import MOOD_TEXT_DAYS
+    felt = base_mood.setdefault("felt", [])
+    today = date.today().isoformat()
+    if felt and felt[-1].get("date") == today:
+        felt[-1]["words"] = words
+    else:
+        felt.append({"date": today, "words": words})
+    del felt[:-MOOD_TEXT_DAYS]
+    save_memory()
+
+
+def felt_days_words():
+    """MOOD_TEXT: the last days in words (newest first) - no numbers, he makes sense of it himself."""
+    felt = base_mood.get("felt", [])
+    if not felt:
+        return ""
+    def happy(v):
+        return ("very happy" if v >= 0.75 else "mostly happy" if v >= 0.6 else "so-so" if v >= 0.4
+                else "rather glum" if v >= 0.25 else "sad")
+    def lonely(v):
+        return "very lonely" if v >= 0.7 else "a bit lonely" if v >= 0.45 else "not lonely"
+    names = ["your last day", "the day before", "3 days ago", "4 days ago", "5 days ago", "6 days ago", "7 days ago"]
+    from settings import MOOD_OWN_WORDS
+    def one(d):
+        if MOOD_OWN_WORDS and d.get("words"):          # (his own words from that night)
+            return f'"{d["words"]}"'
+        if "happiness" not in d:
+            return None
+        return f"{happy(d['happiness'])}, {lonely(d.get('loneliness', 0.0))}"
+    lines = [(names[i], one(d)) for i, d in enumerate(reversed(felt)) if i < len(names)]
+    return "\n- ".join(f"{n}: {w}" for n, w in lines if w)
 
 
 def night_base_mood(day_average):
@@ -667,19 +711,6 @@ def search_memory(question, candidates, count):
             hit = hit | (mood_sim > MOOD_HIT)
         except Exception:
             mood_sim = None
-    # Associations (2026-11-18): words the moment might remind him of (gemma3:1b, anka/assoc_layer.py)
-    assoc_words, assoc_plain = None, None
-    if ASSOC_SEARCH:
-        try:
-            from anka.assoc_layer import words_for
-            assoc_words = words_for(question)
-            if assoc_words:
-                assoc_sim = normalize(M) @ normalize(question_vector(assoc_words))
-                assoc_plain = similarity.copy()
-                similarity = (1 - ASSOC_QUERY) * similarity + ASSOC_QUERY * assoc_sim
-                hit = hit | (assoc_sim > ASSOC_HIT)
-        except Exception:
-            assoc_words = None
     # The memory palace: memories in the rooms the question is about get a little extra weight
     try:
         names, R = room_vectors()
@@ -729,13 +760,6 @@ def search_memory(question, candidates, count):
         old = [i for i in order if earlier(i) and i not in best]
         if old:
             best = best[:count - 1] + [old[0]]
-    if assoc_words and assoc_plain is not None:   # for measuring: which memories came up BECAUSE of the associations
-        plain = [i for i in np.argsort(-assoc_plain) if assoc_plain[i] > 0.45][:count]
-        try:
-            from anka.trace import trace
-            trace("assoc_memory", words=assoc_words, memories=[candidates[i][0][:100] for i in best if i not in plain])
-        except Exception:
-            pass
     if mood_sim is not None:     # for measuring: which memories came up BECAUSE of how he felt
         plain = [i for i in np.argsort(-situation_only) if situation_only[i] > 0.45][:count]
         extra = [candidates[i][0][:100] for i in best if i not in plain]
@@ -1030,7 +1054,9 @@ def comes_to_mind(name, how_many=MEMORIES_TO_MIND, about=None):
                  if d["date"] != today and not d["text"].startswith(("I thought:", "I decided:", "I finished my goal:", "I gave up on:"))]
         pool += [("talk", f'({when(c["date"])}) {c.get("who") or who} said: "{c["human"]}" – you answered: "{c["duck"]}"{felt(c)}',
                   c.get("feel", 0.0), c.get("feeling")) for c in conversations[-SEARCH_CONVERSATIONS:] if c["date"] != today]
-        pool += [("self", f"About yourself: {x}", 0.0, None) for x in self_image]
+        from settings import SELF_ONCE
+        if not SELF_ONCE:   # (SELF_ONCE 2026-11-25: his self-image is already in the thought once)
+            pool += [("self", f"About yourself: {x}", 0.0, None) for x in self_image]
     pool = [p for p in pool if p[1] not in _came_to_mind]
     # memories that felt like he feels now pop up more easily (up to 3 times as often)
     with_feeling = [i for i, p in enumerate(pool) if p[3]]

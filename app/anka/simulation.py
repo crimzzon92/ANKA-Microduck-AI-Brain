@@ -7,7 +7,8 @@ import threading
 import time
 from datetime import date
 
-from settings import SIM_SOUND, EYE_CHECKS_PER_SECOND, NAME, SHOW_ROOM, SIM_SCRIPT
+from settings import ORIENT, NEUTRAL_EXAMPLES, SIM_SOUND, EYE_CHECKS_PER_SECOND, NAME, SHOW_ROOM, SIM_SCRIPT, SIM_REACT, SIM_TALK_BACK
+import random
 from anka.shared import S, heard, state, thought_times, thoughts, wake
 
 
@@ -34,7 +35,7 @@ def sim_past():
              "The human likes music.", "The human is learning to play the guitar.",
              "Robin has a cat called Sixten."]
     return {
-        "self": ["I love it when Alex comes home.", "Music makes me want to bounce."],
+        "self": [] if NEUTRAL_EXAMPLES else ["I love it when Alex comes home.", "Music makes me want to bounce."],
         "facts": {"unsorted": facts},
         "diary": [{"date": day(n)[0], "time": day(n)[1], "text": t} for n, t in diary_lines],
         "seen": ["person", "cup", "cat"],
@@ -50,6 +51,8 @@ def sim_frames():
     """Follows the script: gives fake camera pictures and 'says' your lines at the right time."""
     start = time.time()
     sees, step = [], 0
+    reacted_to = 0   # (SIM_REACT: the delivery the scripted person already thanked him for)
+    talk_seen, talk_due, talk_times, last_back, last_script = 0, None, [], 0, 0   # (SIM_TALK_BACK)
     print(f"🎬 SIMULATION: {len(SIM_SCRIPT)} events over about {SIM_SCRIPT[-1][0] // 60 + 1} minutes")
     while True:
         t = time.time() - start
@@ -86,6 +89,9 @@ def sim_frames():
                     state["person_said"] = (time.time(), speaker.group(1), content.strip())
                     if hasattr(body, "hear"):
                         body.hear(speaker.group(1))   # (his map gets a rough idea of where the voice came from)
+                    if ORIENT and hasattr(body, "orient"):
+                        body.orient(speaker.group(1))   # (ORIENT, 2026-11-27 TEST: his head turns toward the voice at once)
+                last_script = time.time()
                 print(f"\n🎬 [{int(t)}s] you say{f' ({tone.group(1)})' if tone else ''}: {content.strip()}")
                 heard.put((content.strip(), tone.group(1)) if tone else content.strip())
             elif kind.strip() == "put" and body is not None:    # a thing is put UP on furniture: "sock=sofa"
@@ -105,6 +111,42 @@ def sim_frames():
                 state["events"].append(content.strip())
                 state["rest"] = 0
                 wake.set()
+        # SIM_REACT (2026-11-23): the person he put something down by thanks him once, a moment later
+        d, who = state.get("delivered_at", 0), state.get("delivered_to")
+        if SIM_REACT and body is not None and d and d != reacted_to and time.time() - d > 2:
+            reacted_to = d
+            if who and who in body.people:
+                line = random.choice(["Oh, thank you, Anka! That's the one.", "Thank you, Anka, that's really kind!",
+                                      "Ah, there it is - thanks, little duck!", "Thank you! You found it."])
+                state["voice_from"] = (time.time(), who, body.voice_from(who))
+                state["person_said"] = (time.time(), who, line)
+                print(f"\n🎬 [{int(t)}s] {who} says (reacting): {line}")
+                if ORIENT and hasattr(body, "orient"):
+                    body.orient(who)
+                heard.put(line)
+        # SIM_TALK_BACK (2026-11-26, TEST): the person in the room sometimes reacts to what Anka says by himself
+        if SIM_TALK_BACK and body is not None:
+            own = state.get("last_own")
+            if own and own[0] != talk_seen:
+                talk_seen = own[0]
+                talk_times = [x for x in talk_times if own[0] - x < 60] + [own[0]]
+                if body.people and own[0] - last_script > 8:
+                    talk_due = (own[0] + random.uniform(1.5, 3.0), own[1], len(talk_times))
+            if talk_due and time.time() >= talk_due[0]:
+                _, said, recent_n = talk_due
+                talk_due = None
+                line = _talk_back(said, recent_n, time.time() - last_back)
+                who = next(iter(body.people), None)
+                if line and who:
+                    last_back = time.time()
+                    state["voice_from"] = (time.time(), who, body.voice_from(who))
+                    state["person_said"] = (time.time(), who, line)
+                    print(f"\n🎬 [{int(t)}s] {who} says (reacting to his line): {line}")
+                    if ORIENT and hasattr(body, "orient"):
+                        body.orient(who)
+                    heard.put(line)
+                else:
+                    print(f"\n🎬 [{int(t)}s] (nobody reacts to his line)")
         if body is not None:
             show_room(t, 1.0 / EYE_CHECKS_PER_SECOND)   # (the window is redrawn many times while the eyes wait)
             yield body_frame(t)
@@ -121,6 +163,24 @@ def sim_frames():
         things = ["person" if m else x for x, m in zip(sees, tagged)]
         # every thing side by side, from left to right, close to the camera
         yield [(name, place((225 + 300 * i) / 1280, 0.21)) for i, name in enumerate(things)]
+
+
+def _talk_back(said, recent_n, since_last):
+    """SIM_TALK_BACK: what a busy person at home might say to a line the duck says by himself - or nothing (None).
+    Sim only: this plays the world, not Anka. The more he has said in the last minute, the less they react."""
+    if since_last < 15:                                  # they just answered something
+        return None
+    quiet = {1: 0.35, 2: 0.45, 3: 0.6}.get(recent_n, 0.75)
+    if random.random() < quiet:
+        return None
+    s = said.strip().lower()
+    if recent_n >= 4 and random.random() < 0.3:
+        return random.choice(["You're chatty today.", "Lots to say today, huh?"])
+    if s.endswith("?"):
+        return random.choice(["Hmm, I don't know.", "Maybe later.", "You decide, Anka.", "Not right now.", "Sure, why not."])
+    if re.match(r"(watch|look|listen|did you (see|hear))", s):
+        return random.choice(["Ha, nice.", "Wow.", "I see it.", "Cute.", "Mm-hm."])
+    return random.choice(["Mm.", "Mhm.", "Okay.", "Uh-huh.", "Nice."])
 
 
 def spot_name(person):

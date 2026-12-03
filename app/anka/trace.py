@@ -6,7 +6,7 @@ import os
 import threading
 import time
 
-from settings import TRACE, TRACE_FILE
+from settings import TRACE, TRACE_FILE, SAVE_EXAMPLES
 
 _lock = threading.Lock()
 _broken = [False]
@@ -29,6 +29,12 @@ def trace(kind, **data):
         except Exception:
             pass
     row.update(data)
+    if SAVE_EXAMPLES and kind in ("thought", "reply", "own_line", "thought_dropped"):
+        try:   # (2026-11-21 side part: which saved training examples led to this row)
+            from anka.examples import take_for_trace
+            row["examples"] = take_for_trace()
+        except Exception:
+            pass
     try:
         with _lock:
             os.makedirs(os.path.dirname(TRACE_FILE), exist_ok=True)

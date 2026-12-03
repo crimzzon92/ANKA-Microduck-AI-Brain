@@ -70,7 +70,7 @@ JOLT_WORDS = {("happiness", 1): "very happy", ("happiness", -1): "hurt", ("affec
               ("affection", -1): "hurt", ("nervousness", 1): "scared", ("nervousness", -1): "relieved",
               ("playfulness", 1): "playful", ("playfulness", -1): "subdued", ("loneliness", 1): "lonely"}
 # (2026-11-18: ("playfulness", -1) was missing, so a big DROP in playfulness fell back to the word "playful" - run 11-08
-#  13:08: "you felt playful ... when My chest feels tight and shaky because Alex is very angry")
+#  13:08: "you felt playful ... when My chest feels tight and shaky because the author is very angry")
 recent_moments = []   # (when, how strong 0–1, a feeling word or None) – how much things just moved him
 
 
@@ -78,7 +78,7 @@ def note_jolt(before, after, source="thought"):
     """Feelings just changed (the brain set them): remembers how big the jump was – a shout that drops his
     happiness from 0.9 to 0.3 is a strong moment even if he was already happy all evening."""
     best, which = 0.0, None
-    for k in list(RESTING) + ["loneliness"]:
+    for k in dict.fromkeys(list(RESTING) + ["loneliness"]):   # (ONE_MECHANISM puts loneliness in RESTING too - once each)
         d = after.get(k, 0) - before.get(k, 0)
         if abs(d) > abs(best):
             best, which = d, k
@@ -214,6 +214,28 @@ def moment_strength(since=None):
     return round(max([s * max(0.0, 1 - (now - t) / 120) for t, s, _, _ in recent_moments] or [0.0]), 2)
 
 
+def set_feeling(k, v):
+    """Sets one feeling from a FEEL line. NEED_PACE (2026-11-23): a need (loneliness, boredom) can be lowered freely,
+    but raised at most NEED_STEP at a time - needs grow by themselves over time (DRIFT), like hunger."""
+    from settings import NEED_PACE, NEED_STEP, PACED_NEEDS, MINUTE_CAP, MINUTE_CAP_STEP, MINUTE_CAP_NEEDS
+    v = min(1.0, max(0.0, float(v)))
+    if NEED_PACE and k in PACED_NEEDS:
+        v = min(v, feelings.get(k, 0.0) + NEED_STEP)
+    if MINUTE_CAP and k in MINUTE_CAP_NEEDS:   # (2026-11-24) at most MINUTE_CAP_STEP rise per minute from FEEL lines
+        now = time.time()
+        room, then = _cap_room.get(k, (MINUTE_CAP_STEP, now))
+        room = min(MINUTE_CAP_STEP, room + (now - then) / 60 * MINUTE_CAP_STEP)
+        cur = feelings.get(k, 0.0)
+        rise = min(max(0.0, v - cur), room)
+        if v > cur:
+            v = cur + rise
+        _cap_room[k] = (room - rise, now)
+    feelings[k] = v
+
+
+_cap_room = {}   # MINUTE_CAP: need -> (rise still allowed, when it was last counted)
+
+
 def feel_now(answer, cause=None):
     """Takes the FEEL line off an answer and updates the feelings at once – so a shout or a compliment
     shows on his face and in his voice straight away, not only at his next thought."""
@@ -227,7 +249,7 @@ def feel_now(answer, cause=None):
     with feelings_lock:
         before = dict(feelings)
         for k, v in re.findall(rf"({FEELING_NAMES})\s*[=:]\s*([01](?:\.\d+)?)", m.group(1), re.I):
-            feelings[k.lower()] = min(1.0, max(0.0, float(v)))
+            set_feeling(k.lower(), v)
         note_jolt(before, feelings, "reply")
         heard = state.get("feel_cause")
         settle_echoes(before, cause or (heard[1] if heard and time.time() - heard[0] < 90 else None))
@@ -252,6 +274,7 @@ def drift_feelings(previous, now):
     if 0 < minutes < 10:            # (BASE MOOD, 2026-11-18: the day's average happiness, weighted by time)
         state["mood_sum"] = state.get("mood_sum", 0.0) + feelings.get("happiness", 0.5) * minutes
         state["mood_min"] = state.get("mood_min", 0.0) + minutes
+        state["lonely_sum"] = state.get("lonely_sum", 0.0) + feelings.get("loneliness", 0.0) * minutes   # (MOOD_TEXT)
     with feelings_lock:
         for k, (rest, speed) in RESTING.items():  # emotions slowly settle back to normal
             current = feelings.get(k, rest)

@@ -122,7 +122,7 @@ The idea: a brain in layers, with a small local model (`gemma3:1b`) doing one jo
   12 of 18 wishes in one run), whatever he felt.
 - ❌ **Association words for the memory search:** the small model mostly repeated the scene (*"wall, corner"*,
   *"ball, wall"*), and after filtering almost nothing was left. No measurable gain.
-- Both are **off by default** and kept in the code for a better small model.
+- Both were off by default, and the code was **removed on 23 November** with other code that gave nothing.
 - **Lesson:** a 1B model can repeat and summarise a text, but it can't yet add a meaningful new thought to it.
 
 ### ❌ → ✅ He sat still all day when alone
@@ -181,6 +181,55 @@ In 3-day life tests alone he stood still 67 % of the time and walked less every 
   then walk forward 200"). One fact next to his answer ("'walk to <it>' looks around where you stand first") changed
   that: "walk to the sock" every time, pick-up after **23–52 s instead of 78–107 s**.
 
+### ✅ Our words, his personality (late November)
+On 24 November every text he is given was read word for word, looking for places where *we* decided something that
+should be *his*. Since then there is a rule for it: **our text gives neutral facts; his own text is his.** Each fix
+had its own switch and was tested against the version before.
+- ✅ **Example lines he copied.** Our example *"I love it when Alex comes home"* was in his self-image on 8 of 8 days;
+  with examples that only show the form (*"I <feel/like/think/do> ... when ..."*) and an empty self-image at the start
+  of a new life, on 0 of 8. His self-images became his own: *"I feel like a brave explorer when I look at the table
+  legs like a wooden forest."*
+- 🤔 **"Curious, playful" taken out of his description.** He became calmer and more watchful, a little less happy
+  (0.78 against 0.87) and playful (0.77 against 0.82). Kept: what he becomes should come from him.
+- ✅ **"Follow the human's topic" taken out.** He still answers everything Alex really says; when Alex only says
+  *"Mm."* he goes to his own interests (*"The hole is like a big eye."*).
+- 🤔 **He may answer *none*.** He hasn't used it once (0 of 22 chances).
+
+### 🤔 How the world works – and single words that decide a lot
+A short "how the world works" part was added: plain facts like *"Talking out loud is mostly for others to hear"* and
+*"Being alone is not the same as being lonely."* Together with a cap on how fast loneliness can rise, he talked to
+an absent Alex 2 times instead of 10, and his loneliness peaked at 0.63 instead of 0.94.
+- ❌ Shortening the first fact (removing *"now and then something slips out loud"*) made him **silent** (0.3 lines
+  against 5). That half-sentence was his permission to talk.
+- ❌ A fact *"people nearby can usually see what you are doing"* did nothing to his step-by-step talk (21 % against 22 %).
+- ✅ Removing a tip to talk to a toy when lonely made him chattier (8 lines against 3.5) and more playful (0.78 against
+  0.60). **Lesson:** one sentence in a long prompt can change his whole character – test every one.
+
+### ✅ One mechanism for all feelings
+Before, curiosity, boredom and loneliness grew by themselves, and each feeling faded at its own speed. Taken out one at
+a time: without the curiosity drift his curiosity stayed at 0.89 (he raises it himself); without the loneliness drift
+he still got lonely by himself, only less strongly. Then all seven feelings got one rule: he sets them, and they fade
+back to a calm level at the same speed. The same duck with simpler rules – but boredom almost disappeared (0.09
+against 0.24 alone), which we watch in longer lives.
+
+### ✅ How the day felt, in his own words
+At night he now writes how the whole day felt, and the next days show his words instead of our labels ("mostly happy,
+a bit lonely"). After a day of being shouted at: *"Scary and shaky at first, then very quiet, careful, and a little
+lonely."* His days alone did not get heavier with his own words than with ours.
+
+### ✅ Attention: he turns toward a voice (27 November – 1 December)
+Its own part of his design (`anka/attention.py`). While the brain thinks, the body notices at once when someone starts
+to talk: the head turns toward the voice, a walk or turn stops at the next step, and he is told so. Where each voice
+came from is kept in his own sense of direction, so it turns with him, and he can choose to "turn to Alex".
+- ❌ → ✅ It showed an old fault: while his body carried out something he had promised in an answer, **he heard
+  nobody**. Now he listens while he walks.
+- In 3D his legs stopped 4 times per run instead of 0.5, and after every stop he went on with his errand himself.
+- 🤔 On by default "for now": only 2 runs per side in 3D. The 2D lives (`nowlife`, 3 December) showed nothing odd.
+
+### ✅ Honest claims
+The program checks words like *"here you go"* against what his body really holds, and a line he just said becomes a
+quiet moment instead of a repeat. He asks 14 % fewer questions, and the cost per day dropped 12 %.
+
 ## 2. Learning from experience: nights, lessons, self-image
 
 ### ❌ → ✅ The night review deleted true memories
@@ -229,6 +278,10 @@ about missing Alex, and he barely moved.
   what he did on the following days. That is what this project is after.
 - 🤔 It was too strong because nothing pulled the other way. The fix (above) made him active again without removing it.
   Next: more of what a mind has built in (a base mood, curiosity, energy) to balance it.
+- ✅ Update (3 December): with the late-November changes (neutral examples, an empty start, the "how the world works"
+  facts) three new lives each became a character of their own – one *"tiny next to the big guitar"*, one playing a
+  keep-away game with the sock (*"I have your sock, but you have to catch me first!"*), one *"a fierce predator
+  hunting feet, shoes, table legs"*. Happiness on days alone 0.66–0.85, against about 0.55 a week earlier.
 
 ### 🤔 Transfer test: does experience carry over to a *similar* situation?
 Day 1: he can't reach a cup on the table. Day 2: a sock is on the sofa. That's a different thing, different furniture
@@ -344,6 +397,28 @@ Small turns came out far too big: asked for 45° he turned 68–72°, and asked 
 30° off at the end of one run. Fixed with shorter turn pulses for small angles and by checking the heading against the
 real gyro. The map is now **5–13 cm off** after a 17-minute day.
 
+### ❌ → ✅ "You are NOT at the door" (1 December)
+After "walk to the door" he was often told *"you are NOT at the door (your map was off)"* although he stood right
+there. Not his map: the pretend detector saw each tall thing as one point at a fixed height (the door 1 m up), which
+leaves the camera picture closer than 1.7 m. Now a tall thing counts as seen when any 5 cm of it is in the picture, like
+a real detector box cut off at the edge. False "NOT at" for tall things 1 against 4, failed steps 0.25 against 0.33, map
+error 5 against 12 cm (3 runs each). Only the simulator changed; the real duck will use YOLO.
+
+### ✅ Facing what he walked to
+When "walk to <thing>" ends because he is already there but the thing is beside or behind him, his legs now turn him
+toward it before he looks. Before: *"stayed where you were … you are NOT at the door"* with the door 47 cm to his left.
+
+### ❌ → ✅ Small turns overshot – again (3 December)
+Asked for 30° he turned 58–65°; 10–20° gave either about 2° or 21–47°. The legs keep going about 25–35° after "stop",
+and the stop rule never stopped earlier than 30 % before the target. Measured with a new free test (`turnbench`, 32
+turns against the simulator's truth, no cloud brain):
+- He now learns how far his legs carry on after "stop", **for left and right separately** (they differ: 18° and 30°),
+  and does small turns in short pulses whose length he learns. Average error **15.0° → 9.0°**.
+- Then he checks his own sense of direction and makes **one correcting move** if he missed by more than max(6°, 15 %),
+  the way a person turns roughly and then adjusts: **4.1°, and 28 of 28 turns within the body's own limit**.
+- In real use in 3D (turns inside "walk to" too): 37 of 39 turns within the limit against 22 of 45, no falls, and
+  personality and attention the same.
+
 ### ❌ → ✅ A false ball
 The colour finder saw a "ball" on the guitar and on door handles. Fixed: in the saved camera pictures the green boxes now
 sit only on the real ball and sock.
@@ -400,9 +475,12 @@ Duck sounds, Pollen's 13 emotions and his real voice all play in the simulator, 
   per question.
 - ❌ Caching didn't happen: Google reused nothing for this model, so caching saved 0 %.
 - ✅ A day in the simulator costs about **$0.15–0.25**, and the night about $0.015.
-- ✅ **A newer, cheaper day brain** (2026-11-15): `gemini-3.5-flash-lite`. A 17-minute 3D day went from about $0.17 to
+- 🤔 **A newer, cheaper day brain** (2026-11-15): `gemini-3.5-flash-lite`. A 17-minute 3D day went from about $0.17 to
   **$0.12**, with answers in 1–1.5 s and the same number of actions. His spoken lines got a little shorter and plainer.
   (`gemini-3.6-flash` was tried too: dearer and slower.)
+- ✅ **Back to `gemini-3-flash-preview`** (2026-11-22): with flash-lite he said a quarter as many lines of his own and
+  his playfulness was about 0.4 against 0.8. Personality comes first, so the livelier brain is back (about 2.5× slower,
+  35–70 % dearer; flash-lite is now the fallback). A sock day costs about $0.07–0.12, a day alone $0.16–0.22.
 - ❌ → ✅ Google sometimes answered **"too busy" (HTTP 429)** for a while. Now those thoughts go to another cloud model
   first, and only then to the weak local brain.
 - ❌ **The local reserve brain** (Qwen3.5-4B, 3-bit, which fits in 8 GB of RAM) is too weak to *be* Anka. Replies took
@@ -418,6 +496,7 @@ Duck sounds, Pollen's 13 emotions and his real voice all play in the simulator, 
     with an empty beak. With this version's prompt it **delivered the sock** (picked up after 75 s, against 23–52 s for
     Gemini), ~3 s per thought, about the same cost. Its nights were thinner. A possible local brain on a bigger
     computer – more tests needed.
+- ❌ **An untrained Qwen 4B** (the size that fits the dev Mac) is nowhere near enough to run Anka in the simulator.
 - ❌ One test day was lost because the **cloud credit ran out** halfway. Now runs with many reserve-brain answers are
   marked and skipped.
 

@@ -5,7 +5,7 @@ import re
 import sys
 from datetime import date, datetime, timedelta
 
-from settings import (LESSON_FIX, MEMORY_PERMANENT, NIGHT_PICTURES, IDEAS, IDEAS_PER_NIGHT, MAX_IDEAS, BEDTIME, CLOUD_BRAIN, CLOUD_KEY, NIGHT_CLOUD_BRAIN, FEELING_HEALS, GOAL_MAX_DAYS, MAX_DREAM_EVENTS, MAX_LESSONS, MAX_SELF, MAX_TIDY_CHANGES, MEMORY_FILE, NAME, REVIEW_THE_DAY, SELF_CHANGES_PER_NIGHT, SIM, TIDY_AT_NIGHT)
+from settings import (MOOD_OWN_WORDS, NEUTRAL_EXAMPLES, LESSON_FIX, MEMORY_PERMANENT, NIGHT_PICTURES, IDEAS, IDEAS_PER_NIGHT, MAX_IDEAS, BEDTIME, CLOUD_BRAIN, CLOUD_KEY, NIGHT_CLOUD_BRAIN, FEELING_HEALS, GOAL_MAX_DAYS, MAX_DREAM_EVENTS, MAX_LESSONS, MAX_SELF, MAX_TIDY_CHANGES, MEMORY_FILE, NAME, REVIEW_THE_DAY, SELF_CHANGES_PER_NIGHT, SIM, TIDY_AT_NIGHT)
 from anka.shared import S, to_remember
 
 
@@ -102,8 +102,10 @@ def tidy_self_image():
         "REMOVE: <number>\n"
         "NONE  (if everything is already fine)\n\n"
         "Rules:\n"
-        "- MERGE only sentences that say the SAME thing in different words, e.g. 'I like music' + "
-        "'Music makes me happy'. Never merge sentences about different things, and never glue two "
+        + ("- MERGE only sentences that say the SAME thing in different words, e.g. 'I like <X>' + "
+           "'<X> makes me happy'. Never merge sentences about different things, and never glue two " if NEUTRAL_EXAMPLES else
+           "- MERGE only sentences that say the SAME thing in different words, e.g. 'I like music' + "
+           "'Music makes me happy'. Never merge sentences about different things, and never glue two ") +
         "things together with 'and'.\n"
         "- REWRITE sentences that are abstract, philosophical or vague into something concrete about "
         "what the duck likes, feels, does or is afraid of. Keep the meaning and keep it about a duck.\n"
@@ -366,7 +368,7 @@ def review_day(dry_run=False):
         if 1 <= int(nr) <= len(items) and items[int(nr) - 1] not in wrong:
             wrong.append(items[int(nr) - 1])
             why[id(items[int(nr) - 1])] = reason.strip()
-    if MEMORY_PERMANENT:                          # memories he keeps forever are never removed (2026-11-18)
+    if MEMORY_PERMANENT:                          # memories he keeps forever are never removed (2026-11-18, the author)
         for w in [w for w in wrong if is_permanent(w)]:
             print(f"⭐ Kept (a memory he keeps forever): {w.get('text') or w.get('duck', '')}  (the review called it a mistake: {why[id(w)]})")
         wrong = [w for w in wrong if not is_permanent(w)]
@@ -507,6 +509,19 @@ def _sleep_and_dream():
                 print(f"🧷 ({line})")
     except Exception as error:
         print(f"🧷 (working memory not emptied: {error})")
+    try:                                  # (MOOD_TEXT, 2026-11-23: keep how the day felt, in words for tomorrow)
+        from settings import MOOD_TEXT
+        from anka.shared import state as _st
+        if MOOD_TEXT and _st.get("mood_min", 0) > 1:
+            from anka.memory import night_felt_day
+            h, l = _st["mood_sum"] / _st["mood_min"], _st.get("lonely_sum", 0.0) / _st["mood_min"]
+            night_felt_day(h, l)
+            print(f"🌗 (mood text: today felt happiness {h:.2f}, loneliness {l:.2f} - kept for the next days)")
+            from settings import BASE_MOOD as _bm
+            if not _bm:
+                _st["mood_sum"], _st["mood_min"], _st["lonely_sum"] = 0.0, 0.0, 0.0
+    except Exception as error:
+        print(f"🌗 (mood text not kept: {error})")
     try:                                  # (BASE MOOD, 2026-11-18: the day's average happiness moves it a little)
         from settings import BASE_MOOD
         from anka.shared import state as _st
@@ -515,7 +530,7 @@ def _sleep_and_dream():
             avg = _st["mood_sum"] / _st["mood_min"]
             old, new = night_base_mood(avg)
             print(f"🌗 (base mood: today's happiness averaged {avg:.2f} -> base mood {old:.2f} → {new:.2f})")
-            _st["mood_sum"], _st["mood_min"] = 0.0, 0.0
+            _st["mood_sum"], _st["mood_min"], _st["lonely_sum"] = 0.0, 0.0, 0.0
     except Exception as error:
         print(f"🌗 (base mood not updated: {error})")
     while not to_remember.empty():  # conversations not yet saved in the long-term memory
@@ -602,6 +617,7 @@ def _sleep_and_dream():
         "CHANGE: <number> => <updated sentence about yourself, starting with 'I'>\n"
         "REMOVE: <number of a self-belief that is no longer true>\n"
         "ABOUT_HUMAN: <an insight about the human, starting with 'The human'>\n"
+        + ("DAY_FELT: <how today felt to you as a whole, in a few of your own words>\n" if MOOD_OWN_WORDS else "")
         + ("LESSON: <what you found out in ONE kind of situation: 'When <the situation>, <what happened>' - and, if you "
            "know one, what might work better there in brackets>\n" if LESSON_FIX else
            "LESSON: <something you will do differently from now on, starting with 'When' or 'Don't' or 'I should'>\n")
@@ -617,13 +633,17 @@ def _sleep_and_dream():
         "what your body really managed (the facts from your body below). Write what happened ('I tried to "
         "climb the bookshelf and the guitar and couldn't get up'), not what you hoped or planned. If one of "
         "your beliefs is contradicted by those facts, CHANGE or REMOVE it.\n"
-        "- Write them plain and concrete, like 'I love it when Alex comes home'. Never start with 'I am learning'.\n"
+        + ("- Write them plain and concrete, in the form 'I <feel/like/think/do> ... when ...'. Never start with 'I am learning'.\n"
+           if NEUTRAL_EXAMPLES else
+           "- Write them plain and concrete, like 'I love it when Alex comes home'. Never start with 'I am learning'.\n")
+        + ("- One DAY_FELT line: how the whole day felt to you, in your own words.\n" if MOOD_OWN_WORDS else "") +
         "- At most 2 ABOUT_HUMAN lines, only about something the human really SAID to you – never about "
         "things you only saw, thought or dreamt.\n"
         + ("- At most 2 LESSON lines. Look at the whole day - moving, finding things, your body, talking, feelings. A "
            "lesson is an EXPERIENCE that belongs to one kind of situation, not a rule for everything: write what "
-           "happened and when ('When I talked to the empty room after Alex left, nobody answered (talking can wait "
-           "until someone is back)'), not 'I should ...' or 'Don't ...'. Never a lesson to do nothing, stay still or wait "
+           "happened and when (" + ("'When <the situation>, <what happened> (<what might work better, if you know>)'"
+           if NEUTRAL_EXAMPLES else "'When I talked to the empty room after Alex left, nobody answered (talking can wait "
+           "until someone is back)'") + "), not 'I should ...' or 'Don't ...'. Never a lesson to do nothing, stay still or wait "
            "in general. A lesson must come from something that really happened today. It is fine to write no lesson. "
            "Don't repeat a lesson you already have." if LESSON_FIX else
            "- At most 2 LESSON lines. Look honestly at how your talking went: did you ask for the same thing "
@@ -707,6 +727,14 @@ def _sleep_and_dream():
                     sentence = None
             if sentence:
                 new.append(sentence)
+            continue
+        m = re.match(r"(?i)day_felt\s*:\s*(.+)", line)
+        if m and MOOD_OWN_WORDS:
+            felt_words = m.group(1).strip().strip('"').strip()
+            if 2 <= len(felt_words.split()) <= 25 and not re.match(r"(?i)none\b", felt_words):
+                from anka.memory import set_day_felt
+                set_day_felt(felt_words)
+                print(f"🌗 (how today felt, in his own words: {felt_words})")
             continue
         m = re.match(r"(?i)about_human\s*:\s*(.+)", line)
         if m and len(insights) < 2:
