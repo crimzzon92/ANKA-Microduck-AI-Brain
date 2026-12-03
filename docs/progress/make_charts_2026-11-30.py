@@ -164,23 +164,49 @@ say(a, fx[hi], lon[hi], f"lonely {lon[hi]:.2f} = {word(lon[hi])}", C2, dx=-6, dy
 say(a, fx[low], hap[low], f"happy {hap[low]:.2f} = {word(hap[low])}", C1, dy=-16)
 say(a, fx[-1], lon[-1], f"lonely {lon[-1]:.2f}\n= {word(lon[-1])}", C2, dx=6, dy=4, ha="left", bold=True)
 say(a, fx[-1], hap[-1], f"happy {hap[-1]:.2f}\n= {word(hap[-1])}", C1, dx=6, dy=-24, ha="left", bold=True)
-ta = rows("toward_aims.csv")
-tx = [P(r["date"]) for r in ta]
-ty = [int(r["toward_aims_pct"]) for r in ta]
-a = line(None, tx, ty, "All together: how close he is to the three aims below (personality, memory, calm alone)", (0, 112), (dt.datetime(2026, 11, 1), dt.datetime(2026, 12, 6)), "#6a4fa3")
-a.set_xticks([dt.datetime(2026, 11, d) for d in (1, 8, 15, 22)] + [dt.datetime(2026, 12, 1)])
+# ---- middle: how human-like he is, a rough estimate (data/2026-11-30/human_like.csv, made from scores.csv) ----
+# Six things we can measure, each scored 0-100 % by how close it is to how a person usually is (100 % = inside the
+# human range, falling off outside it), then averaged per week. Ranges: see the README of the report.
+hl = rows("human_like.csv")
+PURPLE = "#6a4fa3"
+hx = [P(r["week"]) + dt.timedelta(days=3) for r in hl]
+hy = [int(r["human_like_pct"]) for r in hl]
+mid = gs[1, :].subgridspec(1, 2, width_ratios=[2.1, 1], wspace=0.42)
+a = fig.add_subplot(mid[0])
+a.plot(hx, hy, "-o", color=PURPLE, ms=6, lw=2)
+a.set_xlim(dt.datetime(2026, 11, 1), dt.datetime(2026, 12, 3))
+a.set_ylim(0, 112)
+a.set_xticks([P(r["week"]) + dt.timedelta(days=3) for r in hl])
+a.set_xticklabels([f"week of\n{P(r['week']).strftime('%b %-d')}" for r in hl], fontsize=7.5)
 a.set_yticks([0, 50, 100])
-a.set_yticklabels(["0%\nfar away", "50%\nhalf-way", "100%\nall aims met"], fontsize=7)
-aim(a, 90, 112, "", "#6a4fa3")
-a.axvspan(*cheap, color="#eee", zorder=0)
-a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 18, "cheaper day brain", ha="center", fontsize=7, color="#666")
+a.set_yticklabels(["0%\nnot like\na person", "50%", "100%\nlike a\nperson"], fontsize=7)
+a.axhspan(90, 112, color=PURPLE, alpha=0.10, zorder=0, lw=0)
+a.set_title("How human-like he is – a rough estimate from six things we measure", loc="left", fontsize=9)
 hint(a, "higher is better\naim: 90% or more (band)")
-a.text(0.01, 0.04, "Each day: playfulness, memory variety and calm alone are each scored by how close they are to their aim\n"
-       "(100% = reached), and the three are averaged.", transform=a.transAxes, fontsize=7, color="#555")
-lo = ty.index(min(ty))
-say(a, tx[0], ty[0], f"{ty[0]}% = fairly close", "#6a4fa3", dx=-4, dy=8, ha="left")
-say(a, tx[lo], ty[lo], f"{ty[lo]}% = only half-way", "#6a4fa3", dy=-16)
-say(a, tx[-1], ty[-1], f"{ty[-1]}% = nearly there", "#6a4fa3", dx=6, dy=-4, ha="left", bold=True)
+for x, y in zip(hx, hy):
+    say(a, x, y, f"{y}%", PURPLE, dy=-17, bold=(x == hx[-1]))
+a.text(0.01, 0.04, "Each of the six (right) gets 100 % when it is inside the range a person is usually in, and less the further\n"
+       "outside it is; the six are averaged. Not measured yet: honesty about his own slips, long stretches alone, his\n"
+       "personality over many days – so read this as \"roughly where he is\", not a test score.",
+       transform=a.transAxes, fontsize=7, color="#555")
+b = fig.add_subplot(mid[1])
+areas = [("feelings_linger", "feelings linger\nand fade"), ("new_thoughts", "new thoughts,\nnot repeats"),
+         ("alone_rhythm", "rests and acts\nalone"), ("calm_alone", "calm alone"),
+         ("learns_from_failure", "learns from\nwhat failed"), ("uses_his_past", "uses his past")]
+last = hl[-1]
+vals = [int(last[k]) for k, _ in areas]
+cols = [PURPLE if v >= 90 else "#b9a8d9" if v >= 60 else "#d9822b" for v in vals]
+b.barh(range(len(areas)), vals, color=cols, height=0.6)
+b.set_yticks(range(len(areas)))
+b.set_yticklabels([l for _, l in areas], fontsize=7)
+b.invert_yaxis()
+b.set_xlim(0, 125)
+b.set_xticks([0, 50, 100])
+b.set_xticklabels(["0%", "50%", "100%"], fontsize=7)
+b.grid(axis="y", visible=False)
+for i, v in enumerate(vals):
+    b.text(v + 2, i, f"{v}%", va="center", fontsize=7.5, fontweight="bold" if v < 60 else None)
+b.set_title(f"…the six, week of {P(last['week']).strftime('%b %-d')}", loc="left", fontsize=9)
 
 fig.text(0.125, 0.06, "Bottom charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
          "Feelings are numbers he sets himself in every thought.", fontsize=7, color="#666")

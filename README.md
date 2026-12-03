@@ -66,7 +66,7 @@ This repository is updated often. Expect things to change, break and get better.
 - He can do **37 things** after five weeks of building – from thinking and feeling to turning toward a voice.
 - He grows **his own personality**: a new life starts with an empty self-image, and every text he reads was checked so that it gives facts, not a character. Our example line ended up in his self-image on 8 of 8 days before, 0 of 8 after.
 - **Attention:** when someone starts to talk, his head turns toward the voice and his legs stop – and he goes on with his errand by himself afterwards.
-- **Closer to the aims:** 93 % of the way to our aims for personality, memory and calm alone by the end of November (78 % at the start, 53 % at the lowest).
+- **How human-like he is (a rough estimate):** about 83–91 % of six things we can measure are inside the range a person is usually in. Weakest: he is almost never still when alone, and he sometimes retries what failed on an earlier day.
 - **Personality, memory, feelings:** his playfulness dipped with a cheaper day brain and came back with the livelier one (0.3 → 0.7–0.8); the share of different memories doubled; on days alone his loneliness came down from 0.86 to about 0.5 and his happiness rose to about 0.5.
 - Still open: he sometimes says *"I stayed right here the whole time"* when he didn't. The kick is paused (lined up 5 of 28).
 
