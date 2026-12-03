@@ -194,14 +194,19 @@ a.tick_params(labelsize=8)
 a.set_yticks([0, 50, 100])
 a.set_yticklabels(["0%\nbefore he\nexisted", "50%\nhalf-way", "100%\na person"], fontsize=7)
 a.axhline(100, color=PURPLE, lw=1, ls="--")
+CEILING = 60   # rough: above this you need things nobody has solved yet (lifelong memory, learning without forgetting, a body in any real place)
+a.axhline(CEILING, color="#b23b3b", lw=1.3, ls="--")
+a.text(start + dt.timedelta(days=1), CEILING - 3, "today's ceiling ≈ 60%: above it you need things nobody has solved\n"
+       "yet – lifelong memory, learning without forgetting, a body in any real place", fontsize=6.8, color="#b23b3b", va="top")
 a.set_title("How far he has come toward a person – a rough estimate over twelve areas", loc="left", fontsize=9)
 hint(a, "higher is better\n100% = like a person")
 say(a, P("2026-10-26"), 0, "Oct 26: 0% –\nnot built yet", PURPLE, dx=-2, dy=8, ha="left")
 say(a, P("2026-11-15"), hv[(P("2026-11-15") - start).days], f"{hv[(P('2026-11-15') - start).days]:.0f}%", PURPLE, dy=8)
-say(a, end, hv[-1], f"{hv[-1]:.0f}% = about a third\nof the way", PURPLE, dx=4, dy=-4, ha="left", bold=True)
-a.text(0.01, 0.62, "Each area (right) starts at 0 and gets a level when the matching ability is built, judged\n"
-       "against research on how people work, and on what we measured. The line is the average.\n"
-       "Rough – a way to see the distance left, not a test score. Sources in the report.",
+say(a, end, hv[-1], f"{hv[-1]:.0f}% = about half-way\nto today's ceiling", PURPLE, dx=4, dy=-4, ha="left", bold=True)
+a.text(0.01, 0.70, "Each area (right) starts at 0 and gets a level when the matching\n"
+       "ability is built, judged against research on how people work and on\n"
+       "what we measured. The line is the average. Rough – a way to see the\n"
+       "distance left, not a test score. Sources in the report.",
        transform=a.transAxes, fontsize=7, color="#555")
 b = fig.add_subplot(mid[1])
 names = [x["area"] for x in HA]
@@ -219,6 +224,8 @@ b.grid(axis="y", visible=False)
 for i, v in enumerate(vals):
     b.text(v + 2, i, f"{v}%", va="center", fontsize=7)
 b.set_title("…the twelve areas, end of November", loc="left", fontsize=9)
+b.axvline(CEILING, color="#b23b3b", lw=1, ls="--")
+b.text(CEILING + 1, -0.7, "today's ceiling", fontsize=6.5, color="#b23b3b", va="bottom")
 b.text(0.0, -0.2, "dark = partly measured · light = judged", transform=b.transAxes, fontsize=6.8, color="#555")
 
 fig.text(0.125, 0.06, "Bottom charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
