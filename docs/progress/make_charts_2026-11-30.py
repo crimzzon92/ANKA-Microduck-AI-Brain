@@ -37,8 +37,8 @@ areas = [("brain", "thinking & feeling", C1), ("memory", "memory & learning", C3
 counts = {a: [sum(1 for r in ab if r["area"] == a and P(r["date"]) <= d) for d in days] for a, _, _ in areas}
 total = [sum(v) for v in zip(*counts.values())]
 
-fig = plt.figure(figsize=(11, 7.4))
-gs = fig.add_gridspec(2, 3, height_ratios=[1.55, 1], hspace=0.42, wspace=0.28)
+fig = plt.figure(figsize=(11, 10.2))
+gs = fig.add_gridspec(3, 3, height_ratios=[1.55, 0.95, 1], hspace=0.42, wspace=0.28)
 ax = fig.add_subplot(gs[0, :])
 ax.stackplot(days, [counts[a] for a, _, _ in areas], labels=[l for _, l, _ in areas], colors=[c for _, _, c in areas],
              alpha=0.85, step="post")
@@ -111,7 +111,7 @@ def say(a, x, y, text, color, dx=0, dy=8, ha="center", bold=False):
 
 
 def line(pos, xs, ys, title, ylim, xlim, color):
-    a = fig.add_subplot(gs[1, pos])
+    a = fig.add_subplot(gs[2, pos] if pos is not None else gs[1, :])
     a.plot(xs, ys, "-o", color=color, ms=4)
     a.set_xlim(*xlim)
     a.set_ylim(*ylim)
@@ -164,7 +164,25 @@ say(a, fx[hi], lon[hi], f"lonely {lon[hi]:.2f} = {word(lon[hi])}", C2, dx=-6, dy
 say(a, fx[low], hap[low], f"happy {hap[low]:.2f} = {word(hap[low])}", C1, dy=-16)
 say(a, fx[-1], lon[-1], f"lonely {lon[-1]:.2f}\n= {word(lon[-1])}", C2, dx=6, dy=4, ha="left", bold=True)
 say(a, fx[-1], hap[-1], f"happy {hap[-1]:.2f}\n= {word(hap[-1])}", C1, dx=6, dy=-24, ha="left", bold=True)
-fig.text(0.125, 0.01, "Small charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
+ta = rows("toward_aims.csv")
+tx = [P(r["date"]) for r in ta]
+ty = [int(r["toward_aims_pct"]) for r in ta]
+a = line(None, tx, ty, "All together: how close he is to the three aims below (personality, memory, calm alone)", (0, 112), (dt.datetime(2026, 11, 1), dt.datetime(2026, 12, 6)), "#6a4fa3")
+a.set_xticks([dt.datetime(2026, 11, d) for d in (1, 8, 15, 22)] + [dt.datetime(2026, 12, 1)])
+a.set_yticks([0, 50, 100])
+a.set_yticklabels(["0%\nfar away", "50%\nhalf-way", "100%\nall aims met"], fontsize=7)
+aim(a, 90, 112, "", "#6a4fa3")
+a.axvspan(*cheap, color="#eee", zorder=0)
+a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 18, "cheaper day brain", ha="center", fontsize=7, color="#666")
+hint(a, "higher is better\naim: 90% or more (band)")
+a.text(0.01, 0.04, "Each day: playfulness, memory variety and calm alone are each scored by how close they are to their aim\n"
+       "(100% = reached), and the three are averaged.", transform=a.transAxes, fontsize=7, color="#555")
+lo = ty.index(min(ty))
+say(a, tx[0], ty[0], f"{ty[0]}% = fairly close", "#6a4fa3", dx=-4, dy=8, ha="left")
+say(a, tx[lo], ty[lo], f"{ty[lo]}% = only half-way", "#6a4fa3", dy=-16)
+say(a, tx[-1], ty[-1], f"{ty[-1]}% = nearly there", "#6a4fa3", dx=6, dy=-4, ha="left", bold=True)
+
+fig.text(0.125, 0.06, "Bottom charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
          "Feelings are numbers he sets himself in every thought.", fontsize=7, color="#666")
 
 os.makedirs(OUT, exist_ok=True)
