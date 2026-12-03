@@ -83,39 +83,72 @@ def small(pos, xs, ys, title, ylim, fmt, xlim, ticks, note=None, color=C1, marke
     return a
 
 
+def word(x):
+    """what a feeling number means in plain words (0 = not at all, 0.5 = normal, 1 = as strong as it gets)"""
+    return ("not at all" if x < 0.15 else "a little" if x < 0.4 else "somewhat" if x < 0.6
+            else "quite" if x < 0.85 else "very")
+
+
 def scale(a):
-    """feelings are numbers he sets himself: 0 = not at all, 0.5 = normal, 1 = as strong as it gets"""
-    a.set_yticks([0, 0.25, 0.5, 0.75, 1])
-    a.set_yticklabels(["0 not at all", "0.25", "0.5 normal", "0.75", "1 very"], fontsize=7)
+    a.set_yticks([0, 0.5, 1])
+    a.set_yticklabels(["0\nnot at all", "0.5\nnormal", "1\nvery"], fontsize=7)
 
 
-# the small charts: personality, memory, repeats - every 2D day alone or fetching the sock with the default settings
-# (median per test day; runs where the reserve brain took over are left out). Data: personality_memory.csv
+def say(a, x, y, text, color, dx=0, dy=8, ha="center", bold=False):
+    a.annotate(text, (x, y), xytext=(dx, dy), textcoords="offset points", ha=ha, fontsize=7.5, color=color,
+               fontweight="bold" if bold else None,
+               bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.85))
+
+
+def line(pos, xs, ys, title, ylim, xlim, color):
+    a = fig.add_subplot(gs[1, pos])
+    a.plot(xs, ys, "-o", color=color, ms=4)
+    a.set_xlim(*xlim)
+    a.set_ylim(*ylim)
+    a.set_xticks([dt.datetime(2026, 11, d) for d in (5, 15, 25)])
+    a.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
+    a.tick_params(labelsize=8)
+    a.set_title(title, loc="left", fontsize=9)
+    return a
+
+
+# the small charts: personality, memory, feelings - 2D days alone or fetching the sock with the default settings
+# (median per test day; runs where the reserve brain took over are left out). Data: personality_memory.csv, feelings_alone.csv
 pm = rows("personality_memory.csv")
 xs = [P(r["date"]) for r in pm]
-win = (dt.datetime(2026, 11, 2), end)
+win = (dt.datetime(2026, 11, 2), dt.datetime(2026, 12, 13))
 cheap = (P("2026-11-15"), P("2026-11-22"))
-a = small(0, xs, [float(r["playfulness"]) for r in pm], "Personality: how playful he is (0–1)", (0, 1.05),
-          lambda x: f"{x:.2f}", win, [5, 15, 25])
-a.axvspan(*cheap, color="#eee", zorder=0)
+
+play = [float(r["playfulness"]) for r in pm]
+a = line(0, xs, play, "Personality: how playful he is", (0, 1.12), win, C1)
 scale(a)
-a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 0.06, "cheaper\nday brain", ha="center", fontsize=7, color="#666")
-small(1, xs, [float(r["memory_variety"]) for r in pm], "Memory: share of different memories", (0, 0.5),
-      lambda x: f"{x:.2f}", win, [5, 15, 25], color=C3, note="the same memory comes up less often")
+a.axvspan(*cheap, color="#eee", zorder=0)
+a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 0.98, "cheaper\nday brain", ha="center", va="top", fontsize=7, color="#666")
+lo = play.index(min(play))
+say(a, xs[1], play[1], f"{play[1]:.2f} =\n{word(play[1])} playful", C1, dx=-4, dy=-30, ha="left")
+say(a, xs[lo], play[lo], f"{play[lo]:.2f} = {word(play[lo])}", C1, dx=0, dy=-16)
+say(a, xs[-1], play[-1], f"{play[-1]:.2f} =\n{word(play[-1])}", C1, dx=6, dy=-8, ha="left", bold=True)
+
+mem = [float(r["memory_variety"]) for r in pm]
+a = line(1, xs, mem, "Memory: how varied his memories are", (0, 0.5), win, C3)
+a.set_yticks([0, 0.25, 0.5])
+say(a, xs[0], mem[0], f"{mem[0]:.2f} = only 1 in 6\nis a different one", C3, dx=-4, dy=-30, ha="left")
+say(a, xs[-1], mem[-1], f"{mem[-1]:.2f} =\n1 in 3", C3, dx=6, dy=-8, ha="left", bold=True)
+
 fa = rows("feelings_alone.csv")
 fx = [P(r["date"]) for r in fa]
-a = small(2, fx, [float(r["loneliness"]) for r in fa], "Feelings on a day alone (0–1)", (0, 1.05),
-          lambda x: f"{x:.2f}", win, [5, 15, 25], color=C2)
-a.plot(fx, [float(r["happiness"]) for r in fa], "-o", color=C1, ms=4)
+lon = [float(r["loneliness"]) for r in fa]
+hap = [float(r["happiness"]) for r in fa]
+a = line(2, fx, lon, "Feelings on a day alone", (0, 1.12), win, C2)
+a.plot(fx, hap, "-o", color=C1, ms=4)
 scale(a)
-a.text(fx[0], 0.88, "lonely", fontsize=8, color=C2)
-a.text(fx[0], 0.45, "happy", fontsize=8, color=C1)
-a.annotate(f'{float(fa[-1]["happiness"]):.2f}', (fx[-1], float(fa[-1]["happiness"])), xytext=(4, -10),
-           textcoords="offset points", fontsize=8, fontweight="bold", color=C1)
-fig.text(0.125, 0.0, "Small charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only).\n"
-         "Playful, lonely and happy are feelings he sets himself in every thought, from 0 (not at all) through 0.5 (normal) to 1 (as strong as it gets).\n"
-         "Different memories: 0.33 means a third of the memories he was shown were different ones (1 would mean never the same twice).",
-         fontsize=7, color="#666")
+hi, low = lon.index(max(lon)), hap.index(min(hap))
+say(a, fx[hi], lon[hi], f"lonely {lon[hi]:.2f} = {word(lon[hi])}", C2, dy=8)
+say(a, fx[low], hap[low], f"happy {hap[low]:.2f} = {word(hap[low])}", C1, dy=-16)
+say(a, fx[-1], lon[-1], f"lonely {lon[-1]:.2f}\n= {word(lon[-1])}", C2, dx=6, dy=4, ha="left", bold=True)
+say(a, fx[-1], hap[-1], f"happy {hap[-1]:.2f}\n= {word(hap[-1])}", C1, dx=6, dy=-24, ha="left", bold=True)
+fig.text(0.125, 0.01, "Small charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
+         "Feelings are numbers he sets himself in every thought.", fontsize=7, color="#666")
 
 os.makedirs(OUT, exist_ok=True)
 fig.savefig(os.path.join(OUT, "overview.png"), facecolor="white", bbox_inches="tight")
