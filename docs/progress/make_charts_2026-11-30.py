@@ -95,9 +95,16 @@ a.axvspan(*cheap, color="#eee", zorder=0)
 a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 0.06, "cheaper\nday brain", ha="center", fontsize=7, color="#666")
 small(1, xs, [float(r["memory_variety"]) for r in pm], "Memory: share of different memories", (0, 0.5),
       lambda x: f"{x:.2f}", win, [5, 15, 25], color=C3, note="the same memory comes up less often")
-small(2, xs, [100 * float(r["idle_repeats"]) for r in pm], "Repeats: same thought while nothing happens (%)",
-      (0, 16), lambda x: f"{x:.0f}%", win, [5, 15, 25], color=C2, note="he repeats himself less – lower is better")
-fig.text(0.125, 0.035, "Small charts: median per test day, 2D days alone or fetching the sock, default settings (4–42 runs a day).",
+fa = rows("feelings_alone.csv")
+fx = [P(r["date"]) for r in fa]
+a = small(2, fx, [float(r["loneliness"]) for r in fa], "Feelings on a day alone (0–1)", (0, 1.05),
+          lambda x: f"{x:.2f}", win, [5, 15, 25], color=C2)
+a.plot(fx, [float(r["happiness"]) for r in fa], "-o", color=C1, ms=4)
+a.text(fx[0], 0.88, "lonely", fontsize=8, color=C2)
+a.text(fx[0], 0.45, "happy", fontsize=8, color=C1)
+a.annotate(f'{float(fa[-1]["happiness"]):.2f}', (fx[-1], float(fa[-1]["happiness"])), xytext=(4, -10),
+           textcoords="offset points", fontsize=8, fontweight="bold", color=C1)
+fig.text(0.125, 0.035, "Small charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only).",
          fontsize=7, color="#666")
 
 os.makedirs(OUT, exist_ok=True)

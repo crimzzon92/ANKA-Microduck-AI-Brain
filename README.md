@@ -61,12 +61,12 @@ This repository is updated often. Expect things to change, break and get better.
 
 ## Progress (November 2026)
 
-![Anka's development in November: what he can do over time, and how his personality, memory and repeats changed](docs/progress/2026-11-30/overview.png)
+![Anka's development in November: what he can do over time, and how his personality, memory and feelings changed](docs/progress/2026-11-30/overview.png)
 
 - He can do **37 things** after five weeks of building – from thinking and feeling to turning toward a voice.
 - He grows **his own personality**: a new life starts with an empty self-image, and every text he reads was checked so that it gives facts, not a character. Our example line ended up in his self-image on 8 of 8 days before, 0 of 8 after.
 - **Attention:** when someone starts to talk, his head turns toward the voice and his legs stop – and he goes on with his errand by himself afterwards.
-- **Personality, memory, repeats:** his playfulness dipped with a cheaper day brain and came back with the livelier one (0.3 → 0.7–0.8); the share of different memories doubled; repeated thoughts while nothing happens fell to about 0.
+- **Personality, memory, feelings:** his playfulness dipped with a cheaper day brain and came back with the livelier one (0.3 → 0.7–0.8); the share of different memories doubled; on days alone his loneliness came down from 0.86 to about 0.5 and his happiness rose to about 0.5.
 - Still open: he sometimes says *"I stayed right here the whole time"* when he didn't. The kick is paused (lined up 5 of 28).
 
 ➡️ **[Full progress report](docs/progress/2026-11-30.md)** – all monthly reports are in [docs/progress/](docs/progress/).
