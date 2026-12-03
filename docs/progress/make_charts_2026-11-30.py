@@ -95,8 +95,13 @@ def scale(a):
 
 
 def hint(a, text):
-    a.text(0.99, 0.99, text, transform=a.transAxes, ha="right", va="top", fontsize=7, color="#555",
-           style="italic", bbox=dict(boxstyle="round,pad=0.25", fc="#f6f6f6", ec="none"))
+    a.text(0.99, 0.99, text, transform=a.transAxes, ha="right", va="top", fontsize=7, color="#333",
+           bbox=dict(boxstyle="round,pad=0.3", fc="white", ec="#ccc", lw=0.6))
+
+
+def aim(a, lo, hi, text, color):
+    """the aim: a soft band, labelled at its right end"""
+    a.axhspan(lo, hi, color=color, alpha=0.10, zorder=0, lw=0)
 
 
 def say(a, x, y, text, color, dx=0, dy=8, ha="center", bold=False):
@@ -129,7 +134,8 @@ a = line(0, xs, play, "Personality: how playful he is", (0, 1.12), win, C1)
 scale(a)
 a.axvspan(*cheap, color="#eee", zorder=0)
 a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 0.98, "cheaper\nday brain", ha="center", va="top", fontsize=7, color="#666")
-hint(a, "higher is better\n(livelier)")
+hint(a, "higher is better\naim: 0.7 or more (band)")
+aim(a, 0.7, 1.0, "", C1)
 lo = play.index(min(play))
 say(a, xs[1], play[1], f"{play[1]:.2f} =\n{word(play[1])} playful", C1, dx=-4, dy=-30, ha="left")
 say(a, xs[lo], play[lo], f"{play[lo]:.2f} = {word(play[lo])}", C1, dx=0, dy=-16)
@@ -138,7 +144,9 @@ say(a, xs[-1], play[-1], f"{play[-1]:.2f} =\n{word(play[-1])}", C1, dx=6, dy=-8,
 mem = [float(r["memory_variety"]) for r in pm]
 a = line(1, xs, mem, "Memory: how varied his memories are", (0, 0.5), win, C3)
 a.set_yticks([0, 0.25, 0.5])
-hint(a, "higher is better\n(less of the same)")
+hint(a, "higher is better\naim: 0.4 or more (band)")
+aim(a, 0.4, 0.55, "", C3)
+a.set_ylim(0, 0.55)
 say(a, xs[0], mem[0], f"{mem[0]:.2f} = only 1 in 6\nis a different one", C3, dx=-4, dy=-30, ha="left")
 say(a, xs[-1], mem[-1], f"{mem[-1]:.2f} =\n1 in 3", C3, dx=6, dy=-8, ha="left", bold=True)
 
@@ -149,7 +157,8 @@ hap = [float(r["happiness"]) for r in fa]
 a = line(2, fx, lon, "Feelings on a day alone", (0, 1.12), win, C2)
 a.plot(fx, hap, "-o", color=C1, ms=4)
 scale(a)
-hint(a, "lonely: lower is better\nhappy: higher is better")
+hint(a, "aim: calm when alone –\nboth in the grey band")
+aim(a, 0.35, 0.65, "", "#555")
 hi, low = lon.index(max(lon)), hap.index(min(hap))
 say(a, fx[hi], lon[hi], f"lonely {lon[hi]:.2f} = {word(lon[hi])}", C2, dx=-6, dy=4, ha="right")
 say(a, fx[low], hap[low], f"happy {hap[low]:.2f} = {word(hap[low])}", C1, dy=-16)
