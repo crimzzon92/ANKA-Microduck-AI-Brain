@@ -73,7 +73,7 @@ def small(pos, xs, ys, title, ylim, fmt, xlim, ticks, note=None, color=C1, marke
     a.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
     a.tick_params(labelsize=8)
     a.set_title(title, loc="left", fontsize=9)
-    a.annotate(fmt(ys[0]), (xs[0], ys[0]), xytext=(-4, 6), textcoords="offset points", ha="right", fontsize=8)
+    a.annotate(fmt(ys[0]), (xs[0], ys[0]), xytext=(2, 7), textcoords="offset points", ha="left", fontsize=8)
     a.annotate(fmt(ys[-1]), (xs[-1], ys[-1]), xytext=(4, 6), textcoords="offset points", fontsize=8, fontweight="bold")
     if marker_x:
         a.axvline(marker_x, color="#999", ls="--", lw=1)
@@ -83,16 +83,22 @@ def small(pos, xs, ys, title, ylim, fmt, xlim, ticks, note=None, color=C1, marke
     return a
 
 
-short = (dt.datetime(2026, 11, 26, 12), dt.datetime(2026, 11, 29, 12))
-v = rows("voice_stops.csv")
-small(0, spread(v), [float(r["stops_per_run"]) for r in v], "Legs stop when someone talks (3D, per run)", (0, 5.5),
-      lambda x: f"{x:g}", short, [27, 28, 29], note="he walked on by himself after every stop")
-k = rows("kick.csv")
-small(1, spread(k, 6, 6), [100 * int(r["lined_up"]) / int(r["tries"]) for r in k], "Kick lined up with the ball (%)",
-      (0, 25), lambda x: f"{x:.0f}%", (dt.datetime(2026, 11, 3), end), [5, 15, 25], note="paused since Nov 18")
-m = rows("days_3d.csv")
-small(2, [P(r["date"]) for r in m], [float(r["map_error_cm"]) for r in m], "Own map error after a 3D day (cm)",
-      (0, 33), lambda x: f"{x:g}", (dt.datetime(2026, 11, 3), end), [5, 15, 25], note="lower is better")
+# the small charts: personality, memory, repeats - every 2D day alone or fetching the sock with the default settings
+# (median per test day; runs where the reserve brain took over are left out). Data: personality_memory.csv
+pm = rows("personality_memory.csv")
+xs = [P(r["date"]) for r in pm]
+win = (dt.datetime(2026, 11, 2), end)
+cheap = (P("2026-11-15"), P("2026-11-22"))
+a = small(0, xs, [float(r["playfulness"]) for r in pm], "Personality: how playful he is (0–1)", (0, 1.05),
+          lambda x: f"{x:.2f}", win, [5, 15, 25])
+a.axvspan(*cheap, color="#eee", zorder=0)
+a.text(cheap[0] + (cheap[1] - cheap[0]) / 2, 0.06, "cheaper\nday brain", ha="center", fontsize=7, color="#666")
+small(1, xs, [float(r["memory_variety"]) for r in pm], "Memory: share of different memories", (0, 0.5),
+      lambda x: f"{x:.2f}", win, [5, 15, 25], color=C3, note="the same memory comes up less often")
+small(2, xs, [100 * float(r["idle_repeats"]) for r in pm], "Repeats: same thought while nothing happens (%)",
+      (0, 16), lambda x: f"{x:.0f}%", win, [5, 15, 25], color=C2, note="he repeats himself less – lower is better")
+fig.text(0.125, 0.035, "Small charts: median per test day, 2D days alone or fetching the sock, default settings (4–42 runs a day).",
+         fontsize=7, color="#666")
 
 os.makedirs(OUT, exist_ok=True)
 fig.savefig(os.path.join(OUT, "overview.png"), facecolor="white", bbox_inches="tight")
