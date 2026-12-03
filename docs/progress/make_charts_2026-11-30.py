@@ -38,7 +38,7 @@ counts = {a: [sum(1 for r in ab if r["area"] == a and P(r["date"]) <= d) for d i
 total = [sum(v) for v in zip(*counts.values())]
 
 fig = plt.figure(figsize=(11, 10.2))
-gs = fig.add_gridspec(3, 3, height_ratios=[1.55, 0.95, 1], hspace=0.42, wspace=0.28)
+gs = fig.add_gridspec(3, 3, height_ratios=[1.55, 1.1, 1], hspace=0.45, wspace=0.28)
 ax = fig.add_subplot(gs[0, :])
 ax.stackplot(days, [counts[a] for a, _, _ in areas], labels=[l for _, l, _ in areas], colors=[c for _, _, c in areas],
              alpha=0.85, step="post")
@@ -164,49 +164,62 @@ say(a, fx[hi], lon[hi], f"lonely {lon[hi]:.2f} = {word(lon[hi])}", C2, dx=-6, dy
 say(a, fx[low], hap[low], f"happy {hap[low]:.2f} = {word(hap[low])}", C1, dy=-16)
 say(a, fx[-1], lon[-1], f"lonely {lon[-1]:.2f}\n= {word(lon[-1])}", C2, dx=6, dy=4, ha="left", bold=True)
 say(a, fx[-1], hap[-1], f"happy {hap[-1]:.2f}\n= {word(hap[-1])}", C1, dx=6, dy=-24, ha="left", bold=True)
-# ---- middle: how human-like he is, a rough estimate (data/2026-11-30/human_like.csv, made from scores.csv) ----
-# Six things we can measure, each scored 0-100 % by how close it is to how a person usually is (100 % = inside the
-# human range, falling off outside it), then averaged per week. Ranges: see the README of the report.
-hl = rows("human_like.csv")
+# ---- middle: how far he is toward a person (data/2026-11-30/human_areas.csv) ----
+# 0 % = before he existed, 100 % = a person. Twelve areas of what a person has; each gets a level (0-100 %) from the
+# day the matching ability was built, judged from what we measured where we could. The line is their average.
 PURPLE = "#6a4fa3"
-hx = [P(r["week"]) + dt.timedelta(days=3) for r in hl]
-hy = [int(r["human_like_pct"]) for r in hl]
-mid = gs[1, :].subgridspec(1, 2, width_ratios=[2.1, 1], wspace=0.42)
+HA = rows("human_areas.csv")
+
+
+def level(area, day):
+    v = 0
+    for step in area["steps"].split(";"):
+        d, l = step.split(":")
+        if P(d) <= day:
+            v = int(l)
+    return v
+
+
+hd = [start + dt.timedelta(days=i) for i in range((end - start).days + 1)]
+hv = [sum(level(x, d) for x in HA) / len(HA) for d in hd]
+mid = gs[1, :].subgridspec(1, 2, width_ratios=[2.1, 1], wspace=0.55)
 a = fig.add_subplot(mid[0])
-a.plot(hx, hy, "-o", color=PURPLE, ms=6, lw=2)
-a.set_xlim(dt.datetime(2026, 11, 1), dt.datetime(2026, 12, 3))
-a.set_ylim(0, 112)
-a.set_xticks([P(r["week"]) + dt.timedelta(days=3) for r in hl])
-a.set_xticklabels([f"week of\n{P(r['week']).strftime('%b %-d')}" for r in hl], fontsize=7.5)
+a.step(hd, hv, where="post", color=PURPLE, lw=2)
+a.fill_between(hd, hv, step="post", color=PURPLE, alpha=0.12)
+a.set_xlim(start, end + dt.timedelta(days=5))
+a.set_ylim(0, 105)
+a.set_xticks([P("2026-11-01"), P("2026-11-08"), P("2026-11-15"), P("2026-11-22"), P("2026-12-01")])
+a.xaxis.set_major_formatter(mdates.DateFormatter("%b %-d"))
+a.tick_params(labelsize=8)
 a.set_yticks([0, 50, 100])
-a.set_yticklabels(["0%\nnot like\na person", "50%", "100%\nlike a\nperson"], fontsize=7)
-a.axhspan(90, 112, color=PURPLE, alpha=0.10, zorder=0, lw=0)
-a.set_title("How human-like he is – a rough estimate from six things we measure", loc="left", fontsize=9)
-hint(a, "higher is better\naim: 90% or more (band)")
-for x, y in zip(hx, hy):
-    say(a, x, y, f"{y}%", PURPLE, dy=-17, bold=(x == hx[-1]))
-a.text(0.01, 0.04, "Each of the six (right) gets 100 % when it is inside the range a person is usually in, and less the further\n"
-       "outside it is; the six are averaged. Not measured yet: honesty about his own slips, long stretches alone, his\n"
-       "personality over many days – so read this as \"roughly where he is\", not a test score.",
+a.set_yticklabels(["0%\nbefore he\nexisted", "50%\nhalf-way", "100%\na person"], fontsize=7)
+a.axhline(100, color=PURPLE, lw=1, ls="--")
+a.set_title("How far he has come toward a person – a rough estimate over twelve areas", loc="left", fontsize=9)
+hint(a, "higher is better\n100% = like a person")
+say(a, P("2026-10-26"), 0, "Oct 26: 0% –\nnot built yet", PURPLE, dx=-2, dy=8, ha="left")
+say(a, P("2026-11-15"), hv[(P("2026-11-15") - start).days], f"{hv[(P('2026-11-15') - start).days]:.0f}%", PURPLE, dy=8)
+say(a, end, hv[-1], f"{hv[-1]:.0f}% = about a third\nof the way", PURPLE, dx=4, dy=-4, ha="left", bold=True)
+a.text(0.01, 0.62, "Each area (right) starts at 0 and gets a level when the matching ability is built,\n"
+       "judged from what we measured where we could. The line is the average of the twelve.\n"
+       "Rough, and our own judgement – a way to see the distance, not a test score.",
        transform=a.transAxes, fontsize=7, color="#555")
 b = fig.add_subplot(mid[1])
-areas = [("feelings_linger", "feelings linger\nand fade"), ("new_thoughts", "new thoughts,\nnot repeats"),
-         ("alone_rhythm", "rests and acts\nalone"), ("calm_alone", "calm alone"),
-         ("learns_from_failure", "learns from\nwhat failed"), ("uses_his_past", "uses his past")]
-last = hl[-1]
-vals = [int(last[k]) for k, _ in areas]
-cols = [PURPLE if v >= 90 else "#b9a8d9" if v >= 60 else "#d9822b" for v in vals]
-b.barh(range(len(areas)), vals, color=cols, height=0.6)
-b.set_yticks(range(len(areas)))
-b.set_yticklabels([l for _, l in areas], fontsize=7)
+names = [x["area"] for x in HA]
+vals = [level(x, end) for x in HA]
+cols = [PURPLE if "measured" in x["basis"] else "#b9a8d9" for x in HA]
+b.barh(range(len(HA)), vals, color=cols, height=0.62)
+b.barh(range(len(HA)), [100 - v for v in vals], left=vals, color="#f0f0f0", height=0.62, zorder=0)
+b.set_yticks(range(len(HA)))
+b.set_yticklabels(names, fontsize=6.8)
 b.invert_yaxis()
-b.set_xlim(0, 125)
+b.set_xlim(0, 118)
 b.set_xticks([0, 50, 100])
 b.set_xticklabels(["0%", "50%", "100%"], fontsize=7)
 b.grid(axis="y", visible=False)
 for i, v in enumerate(vals):
-    b.text(v + 2, i, f"{v}%", va="center", fontsize=7.5, fontweight="bold" if v < 60 else None)
-b.set_title(f"…the six, week of {P(last['week']).strftime('%b %-d')}", loc="left", fontsize=9)
+    b.text(v + 2, i, f"{v}%", va="center", fontsize=7)
+b.set_title("…the twelve areas, end of November", loc="left", fontsize=9)
+b.text(0.0, -0.2, "dark = partly measured · light = judged", transform=b.transAxes, fontsize=6.8, color="#555")
 
 fig.text(0.125, 0.06, "Bottom charts: median per test day, default settings, 2D days alone or fetching the sock (feelings: days alone only). "
          "Feelings are numbers he sets himself in every thought.", fontsize=7, color="#666")
