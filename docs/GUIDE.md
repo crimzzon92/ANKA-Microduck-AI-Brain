@@ -175,6 +175,7 @@ He answers in fields:
 | `SAY` | Something to say out loud, or none (most thoughts stay inside) |
 | `KEEP_PICTURE` | Why he wants to keep what he sees as a picture memory, or none |
 | `PLACE_NOTE` | A note about the spot he is at |
+| `HOLD` / `LETGO` | What he keeps in mind right now (a promise, what he agreed to) – his working memory – and when he lets it go |
 
 Every few thoughts he also sets, finishes or drops goals.
 
@@ -186,12 +187,21 @@ comes with the answer, not with the next thought.
 - **The code gives facts, never behaviour rules.** For example, "the cup is too high for a small duck" is a fact the body reports. The code never says "give up after three tries".
 - **One general principle beats special cases.** For example, habituation (a memory that just came up pulls weaker) replaced several memory-filter rules.
 - **His ideas are his own.** The prompts never contain example solutions to the tests.
+- **Our text gives neutral facts; his own text is his.** Examples in the prompts show only the form (*"I <feel/like/think/do> ... when ..."*), his description has no given traits, and a new simulated life starts with an empty self-image. A short "how the world works" part (`anka/world_sense.py`) gives plain facts like *"Talking out loud is mostly for others to hear"* – what to do with them is up to him.
 
 ### Feelings
 
-- Seven numbers between 0 and 1. The model changes them in every thought and answer, and they drift back towards rest over time.
+- Seven numbers between 0 and 1. The model changes them in every thought and answer. Nothing grows by itself: all seven fade back towards a calm level at the same speed (one mechanism for all; `--old-feelings` gives the old drifts). Loneliness can rise at most 0.05 a minute from his own feeling.
 - **After-feelings:** a big jump (0.3 or more) starts a slow fade, with half-lives of 60–120 s. While it lasts, the feeling can't drop back to normal faster than that. He is told about it: "you felt scared 1 min ago, when Alex shouted … still there, slowly fading".
 - His own feeling words become vectors, so memories that *felt* similar can be found again.
+
+### Attention (`anka/attention.py`)
+
+While the brain thinks, the body notices at once when someone starts to talk: the head turns toward the voice, a walk
+or turn stops at the next step, and he is told so. Where each voice came from is kept in his own sense of direction,
+so it turns with him, and he can choose "turn to Alex". He also hears while his body carries out something he promised
+in an answer. It only moves his attention – where he goes and what he says is still the brain's choice. `--no-orient`
+turns it off. (On the real duck this needs at least two microphones.)
 
 ### Memory
 
@@ -216,6 +226,7 @@ comes with the answer, not with the next thought.
 3. **Re-feeling:** the strongest moments are felt again, so a hurt can soften overnight.
 4. **Self-image and lessons:** written from his body's track record (what he really managed, not what he hoped). Lessons are written as experiences in their situation ("When …, …"), never as orders, and are shown the next day only when they fit the moment. Also up to 2 **untested ideas** for the next day, and up to 2 memories to keep forever.
 5. **Dream:** built from the day's strongest moments and the pictures he kept.
+6. **How the day felt:** a few words of his own about the whole day (`DAY_FELT`). The next days show his last days' words (*"Quiet and a bit lonely without Alex, but safe with my blue sock by the guitar."*) under "How your last days felt".
 
 ### The body
 
@@ -228,6 +239,8 @@ comes with the answer, not with the next thought.
 - He talks to the duck's real software (`robotd`) through `duck_link.py`, the same JSON-RPC the real duck uses.
 - The room is built by `make_scene.py`.
 - Skills: walk, turn, look, sit, kick (with a step-up to the ball), peck, Pollen's emotions, and duck sounds.
+- Turns: he learns how far his legs carry on after "stop" (for left and right separately) and makes one correcting move if he missed by more than max(6°, 15 %). `tools/Anka 3D - turnbench.command` measures it for free.
+- Furniture and people are seen by a pretend detector that uses the simulator's knowledge with realistic errors; a tall thing counts as seen when any part of it is in the picture. "Walk to" turns him toward the thing if he arrives with it beside him.
 
 **The living body** (`ankasim/living.py`, 3D) is a 10 Hz loop that runs *between* the brain's moves. It never decides
 anything; it only moves the head, the body pose, the beak and small foot turns. It does:
