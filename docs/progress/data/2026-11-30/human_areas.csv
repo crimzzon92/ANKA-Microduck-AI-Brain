@@ -1,13 +1,13 @@
-area,basis,steps,why_not_higher
-thinks for himself,judged,2026-10-28:30;2026-11-08:40;2026-11-20:45;2026-11-27:50,thinks every few seconds on his own; slow and repeats himself on long stretches alone
-feelings,measured + judged,2026-10-28:25;2026-11-08:45;2026-11-27:55,feelings linger and fade like a person's (measured 100 %) but are numbers he picks; few mixed or deep feelings
-memory of his life,judged,2026-10-28:15;2026-11-09:30;2026-11-18:40,remembers days and pictures by meaning; no whole episodes; months not tested
-learns from experience,measured + judged,2026-11-07:15;2026-11-18:30,nights turn days into lessons; still retries what failed on an earlier day (measured 50 %)
-his own personality,judged,2026-10-28:10;2026-11-07:20;2026-11-25:45,writes who he is from what happened; not tested over weeks
-talks with people,judged,2026-10-28:25;2026-11-26:35,answers in his own way; no flowing talk and he can't be interrupted
-honest about himself,judged,2026-11-07:10;2026-11-22:25,his words are checked against his body; still says "I stayed here" when he didn't
-own will and goals,judged,2026-11-20:30,keeps promises and can say no; goals are short
-being alone,measured + judged,2026-11-18:20;2026-11-23:40,calm alone (measured 100 %) but almost never still (measured 57 %)
-attention to people,judged,2026-10-28:10;2026-11-28:40,turns toward a voice and stops; only in the simulator
-a body in a room,judged,2026-10-29:10;2026-11-02:15;2026-11-10:20,walks and lives between thoughts in a simulator; no real body yet
-the real world,judged,2026-10-28:5,only a webcam and a microphone on a Mac; never a real room with a body
+area,basis,steps,a_person,why_not_higher
+thinks for himself,judged,2026-10-28:27;2026-11-08:36;2026-11-20:40;2026-11-27:45,People think all waking day and their minds wander about 47 % of the time (Killingsworth & Gilbert 2010); a frontier language model scores about 57 % of a well-educated adult across ten cognitive areas (Hendrycks et al. 2025),"his thinking is a strong language model, but in steps every 4–25 s, not a continuous flow, and it repeats itself on long stretches alone"
+feelings,measured + judged,2026-10-28:18;2026-11-08:33;2026-11-27:40,"Emotions start with an event and last until they are back at baseline, from minutes to hours or days, and each emotion has its own length – sadness lasts longest (Verduyn & Lavrijsen 2015)","his feelings rise and fade like a person's, but fade within minutes and all at one speed, and they are numbers he picks"
+memory of his life,judged,2026-10-28:13;2026-11-09:26;2026-11-18:35,People keep a lifelong store of episodes; long-term memory storage is the area where today's AI is weakest (Hendrycks et al. 2025),"he keeps days and pictures and finds them by meaning, but no whole episodes, and nothing tested over months"
+learns from experience,measured + judged,2026-11-07:15;2026-11-18:30,"People mostly stay with what worked and switch after a failure (win-stay, lose-shift)","his nights turn days into lessons, but he still retries things that failed on an earlier day (measured 50 %)"
+his own personality,judged,2026-10-28:8;2026-11-07:16;2026-11-25:35,Adult personality is stable over years – about 0.6–0.7 test-retest over seven years (Roberts & DelVecchio 2000),"he writes his own self-image and each life becomes its own character, but nothing is tested beyond three days"
+talks with people,judged,2026-10-28:18;2026-11-26:25,"People take turns about 200 ms apart, with turns of about 2 seconds, in every language studied (Stivers et al. 2009)","he answers in his own way, but takes 1–5 s, can't be interrupted, and there is no flowing back-and-forth"
+honest about himself,judged,2026-11-07:10;2026-11-22:25,"People do tell small lies, about one or two a day (DePaulo et al. 1996), but they know what they themselves did","his words are checked against his body, but he doesn't notice his own slips (""I stayed here"" when he didn't)"
+own will and goals,judged,2026-11-20:25,"People hold goals for days, months and years","he keeps promises and can say no, but his goals last minutes"
+being alone,measured + judged,2026-11-18:22;2026-11-23:45,"Time alone dampens strong feelings and leaves people calmer – not lonely or sad when they chose it (Nguyen, Ryan & Deci 2018); people also spend part of it just relaxing and thinking","calm alone like the research says (measured 100 %), but almost never still (measured 57 %)"
+attention to people,judged,2026-10-28:10;2026-11-28:40,People turn toward a voice at once and follow several voices,"turns toward one voice and stops, only in the simulator, needs two microphones on the real duck"
+a body in a room,judged,2026-10-29:10;2026-11-02:15;2026-11-10:20,"People move through open, changing places with ease; for robots with language-model brains that is still an open problem (embodied-AI surveys 2025)",walks and lives between thoughts in a simulator; no real body yet
+the real world,judged,2026-10-28:5,People live in the real world with all their senses,only a webcam and a microphone on a Mac; never a real room with a body

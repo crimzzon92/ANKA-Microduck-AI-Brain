@@ -199,9 +199,9 @@ hint(a, "higher is better\n100% = like a person")
 say(a, P("2026-10-26"), 0, "Oct 26: 0% –\nnot built yet", PURPLE, dx=-2, dy=8, ha="left")
 say(a, P("2026-11-15"), hv[(P("2026-11-15") - start).days], f"{hv[(P('2026-11-15') - start).days]:.0f}%", PURPLE, dy=8)
 say(a, end, hv[-1], f"{hv[-1]:.0f}% = about a third\nof the way", PURPLE, dx=4, dy=-4, ha="left", bold=True)
-a.text(0.01, 0.62, "Each area (right) starts at 0 and gets a level when the matching ability is built,\n"
-       "judged from what we measured where we could. The line is the average of the twelve.\n"
-       "Rough, and our own judgement – a way to see the distance, not a test score.",
+a.text(0.01, 0.62, "Each area (right) starts at 0 and gets a level when the matching ability is built, judged\n"
+       "against research on how people work, and on what we measured. The line is the average.\n"
+       "Rough – a way to see the distance left, not a test score. Sources in the report.",
        transform=a.transAxes, fontsize=7, color="#555")
 b = fig.add_subplot(mid[1])
 names = [x["area"] for x in HA]
